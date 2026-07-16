@@ -1,6 +1,6 @@
 import sqlite3
 
-DB_PATH = r"C:\customer-content-sales-agents\fees.db"
+DB_PATH = "fees.db"
 
 
 def lookup_fee(course_name: str) -> str:
