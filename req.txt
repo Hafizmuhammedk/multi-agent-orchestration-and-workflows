@@ -3,4 +3,4 @@ sqlalchemy
 google-genai
 groq
 mcp
-
+streamlit
