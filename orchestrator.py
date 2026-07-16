@@ -26,15 +26,18 @@ async def main():
         alex = create_alex_agent()
 
         team = Team(
-            model=Groq(id=MODEL, temperature=0.7, api_key=GROQ_API_KEY),
-            members=[simon, alex],
-            mode="route",
-            db=db,
-            session_id=SESSION_ID,
-            instructions= TEAM_SYSTEM,
-            add_history_to_context=True,
-            show_members_responses=True,
-        )
+        model=Groq(id=MODEL, temperature=0.7, api_key=GROQ_API_KEY),
+        members=[simon, alex],
+        mode="route",
+        db=db,
+        session_id=SESSION_ID,
+        instructions=TEAM_SYSTEM,
+        add_history_to_context=True,
+        add_team_history_to_members=True,   # <-- NEW: gives Simon/Alex real memory of prior turns
+        num_team_history_runs=6,            # <-- how many past turns members can see
+        share_member_interactions=True,     # <-- lets Alex/Simon see each other's replies during handoff
+        show_members_responses=True,
+    )
 
         # print("Chat ready. Type 'quit' or 'exit' to stop.\n")
 
