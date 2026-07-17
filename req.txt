@@ -2,7 +2,11 @@ agno
 sqlalchemy
 google-genai
 groq
+<<<<<<< HEAD
 mcp
 streamlit
 fastapi
 uvicorn
+=======
+mcp
+>>>>>>> 901e64ad6f85a3c3bdbfe77ff9b9bcc557b78535
