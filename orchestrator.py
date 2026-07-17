@@ -1,4 +1,5 @@
 import os
+import asyncio
 
 from dotenv import load_dotenv
 
@@ -22,7 +23,7 @@ DB = SqliteDb(db_file="tmp/agent.db")
 SESSION_ID = "shared_chat_history"
 
 
-async def create_team() -> Team:
+async def create_team(notion_tools) -> Team:
     """
     Creates and returns the Mentrex Academy multi-agent team.
 
@@ -32,29 +33,70 @@ async def create_team() -> Team:
     - Noonu Bro (AI & Web Mentor)
     """
 
+    simon = create_simon_agent(notion_tools)
+    alex = create_alex_agent()
+    mentor = create_mentor_agent()
+
+    team = Team(
+        model=Groq(
+            id=MODEL,
+            api_key=GROQ_API_KEY,
+            temperature=0.7,
+        ),
+        members=[
+            simon,
+            alex,
+            mentor,
+        ],
+        mode="route",
+        instructions=TEAM_SYSTEM,
+        db=DB,
+        session_id=SESSION_ID,
+        add_history_to_context=True,
+        show_members_responses=True,
+    )
+
+    return team
+
+
+async def main():
+    """Terminal-based chat loop for the Mentrex Academy orchestrator."""
+
+    print("\n" + "=" * 60)
+    print("  Mentrex Academy — Multi-Agent Assistant")
+    print("=" * 60)
+    print("  Type your message and press Enter to chat.")
+    print("  Type 'exit' or 'quit' to end the session.")
+    print("=" * 60 + "\n")
+
     async with get_notion_mcp() as notion_tools:
+        team = await create_team(notion_tools)
 
-        simon = create_simon_agent(notion_tools)
-        alex = create_alex_agent()
-        mentor = create_mentor_agent()
+        while True:
+            try:
+                user_input = input("You: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\n\nGoodbye!")
+                break
 
-        team = Team(
-            model=Groq(
-                id=MODEL,
-                api_key=GROQ_API_KEY,
-                temperature=0.7,
-            ),
-            members=[
-                simon,
-                alex,
-                mentor,
-            ],
-            mode="route",
-            instructions=TEAM_SYSTEM,
-            db=DB,
-            session_id=SESSION_ID,
-            add_history_to_context=True,
-            show_members_responses=True,
-        )
+            if not user_input:
+                continue
 
-        return team
+            if user_input.lower() in ("exit", "quit"):
+                print("\nGoodbye! 👋")
+                break
+
+            try:
+                response = await team.arun(user_input)
+
+                if response and response.content:
+                    print(f"\nAssistant: {response.content}\n")
+                else:
+                    print("\nAssistant: (no response)\n")
+
+            except Exception as e:
+                print(f"\n[Error] {e}\n")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
