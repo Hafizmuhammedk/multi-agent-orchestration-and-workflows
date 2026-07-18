@@ -220,4 +220,10 @@ __marimo__/
 .streamlit/secrets.toml
 agent-env
 .DS_Store
-.db
+*.db
+
+/routers
+/schemas
+/services
+api.py
+sample.py
