@@ -16,6 +16,7 @@ Dependencies:
 """
 
 import os
+from pathlib import Path
 
 from agno.agent import Agent
 from agno.db.sqlite import SqliteDb
@@ -61,7 +62,9 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
         MODEL,
         session_id,
     )
-    db = SqliteDb(db_file="tmp/agent.db")
+    # Absolute path so db is always in backend/tmp/ regardless of run directory
+    db_path = str(Path(__file__).parent / "tmp" / "agent.db")
+    db = SqliteDb(db_file=db_path)
 
     simon = Agent(
         name="Simon",

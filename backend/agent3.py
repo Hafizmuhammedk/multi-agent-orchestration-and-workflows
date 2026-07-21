@@ -11,16 +11,16 @@ Responsibilities:
     - Project guidance & interview preparation
     - Learning roadmaps
 
-Noonu Bro uses local skill files (agent3sk/skills) and maintains
-his own conversation history via SQLite.
-
+Noonu Bro answers from his own training knowledge — no external tools
+needed. He is a professional teacher who can explain any topic in his
+domain without needing to look it up.
 """
 
 import os
+from pathlib import Path
 
 from agno.agent import Agent
 from agno.models.groq import Groq
-from agno.skills import Skills, LocalSkills
 from agno.db.sqlite import SqliteDb
 
 from dotenv import load_dotenv
@@ -37,19 +37,18 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
 
     Args:
         session_id: The session identifier for conversation history.
-                    Defaults to "shared_chat_history" to share context
-                    across all agents.
 
     Returns:
-        Agent: The configured Noonu Bro mentor agent with teaching
-               skills and conversation history.
+        Agent: The configured Noonu Bro mentor agent.
     """
     logger.info(
         "Creating Noonu Bro (Mentor) agent - model=%s, session_id=%s",
         os.getenv("model"),
         session_id,
     )
-    db = SqliteDb(db_file="tmp/agent.db")
+    # Absolute path so db is always in backend/tmp/ regardless of run directory
+    db_path = str(Path(__file__).parent / "tmp" / "agent.db")
+    db = SqliteDb(db_file=db_path)
 
     mentor_agent = Agent(
         name="Noonu Bro",
@@ -58,7 +57,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
             api_key=os.getenv("GROQ_API_KEY"),
         ),
         instructions=SYSTEM,
-        skills=Skills(loaders=[LocalSkills("backend\agent3sk\skills")]),
+        # No tools needed — Noonu Bro answers from his own training knowledge
         db=db,
         session_id=session_id,
         add_history_to_context=True,
