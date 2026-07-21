@@ -10,17 +10,22 @@ Responsibilities:
     - Certifications & learning paths
     - Career guidance & student services
 
-Alex uses local skill files for course knowledge (agent1sk/SKILLS).
-
+Alex uses course_tool functions to retrieve course knowledge.
+These tools work reliably in both standalone and Agno Team route mode.
 """
 
 import os
 from dotenv import load_dotenv
 from agno.agent import Agent
 from agno.models.groq import Groq
-from agno.skills import Skills, LocalSkills
 from prompt1 import SYSTEM as ALEX_SYSTEM
 from logger import get_logger
+from course_tool import (
+    get_all_courses,
+    get_ai_data_science_info,
+    get_ai_machine_learning_info,
+    get_web_development_info,
+)
 
 logger = get_logger(__name__)
 
@@ -34,8 +39,7 @@ def create_alex_agent() -> Agent:
     """Create and return the Alex (Course Advisor) agent.
 
     Returns:
-        Agent: The configured Alex agent with course-related
-               skills loaded from local skill files.
+        Agent: The configured Alex agent with course knowledge tools attached.
     """
     logger.info("Creating Alex (Course Advisor) agent - model=%s", MODEL)
     alex = Agent(
@@ -43,7 +47,12 @@ def create_alex_agent() -> Agent:
         role="Course Advisor - handles courses, admissions, syllabus, schedules, career guidance",
         model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
         instructions=ALEX_SYSTEM,
-        skills=Skills(loaders=[LocalSkills("backend\agent1sk\SKILLS")]),
+        tools=[
+            get_all_courses,
+            get_ai_data_science_info,
+            get_ai_machine_learning_info,
+            get_web_development_info,
+        ],
     )
     logger.info("Alex agent created successfully")
     return alex

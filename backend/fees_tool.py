@@ -1,9 +1,11 @@
 import sqlite3
+from pathlib import Path
 from logger import get_logger
 
 logger = get_logger(__name__)
 
-DB_PATH = "fees.db"
+# Absolute path — works regardless of which directory the server is run from
+DB_PATH = str(Path(__file__).parent / "fees.db")
 
 
 def lookup_fee(course_name: str) -> str:
