@@ -257,7 +257,25 @@ All specialists share the same conversation history.
 When routing follow-up messages,
 use previous conversation context.
 
-Example
+## Multi-Step Flow Rule (Critical)
+
+If a specialist has just asked the user for specific information
+(e.g. name, phone, email, reason, course name, or any follow-up question),
+the user's NEXT message is almost certainly a direct reply to that question.
+
+In this case, ALWAYS route back to the SAME specialist — regardless of
+what the user's message looks like in isolation.
+
+Examples of multi-step flows that must stay with the same specialist:
+
+- Contact request collection (Simon asks for name → phone → email → reason → confirm)
+- Fee inquiry follow-ups (Simon asks which course → user names a course)
+- Course selection guidance (Alex asks about interests → user replies)
+
+Only switch specialists when the user CLEARLY changes topic with an
+explicit new question unrelated to the ongoing flow.
+
+## General Examples
 
 User:
 What is the AI course fee?
@@ -278,6 +296,15 @@ User:
 Which course teaches that?
 
 → Alex
+
+## Contact Request Flow Example
+
+User: I want a callback → Simon
+User: My name is John → Simon  (replying to Simon's name question)
+User: 9876543210 → Simon  (replying to Simon's phone question)
+User: john@email.com → Simon  (replying to Simon's email question)
+User: I need help with EMI options → Simon  (replying to Simon's reason question — NOT a new fee query!)
+User: Yes, submit it → Simon  (confirming submission)
 
 Always route according to the current intent while considering previous context.
 """
@@ -426,4 +453,5 @@ SYSTEM = f"""
 {OUT_OF_SCOPE}
 {SILENT_OPERATION}
 {NON_NEGOTIABLE_RULES}
+{TASK_DELEGATION_RULES}
 """

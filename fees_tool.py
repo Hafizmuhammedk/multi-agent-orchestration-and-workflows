@@ -1,10 +1,14 @@
 import sqlite3
+from logger import get_logger
+
+logger = get_logger(__name__)
 
 DB_PATH = "fees.db"
 
 
 def lookup_fee(course_name: str) -> str:
     query = course_name.strip().lower()
+    logger.debug("lookup_fee called — query=%r", query)
 
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -12,8 +16,9 @@ def lookup_fee(course_name: str) -> str:
         cursor.execute("SELECT course_name, aliases, duration, fee FROM courses")
         rows = cursor.fetchall()
         conn.close()
+        logger.debug("Fetched %d rows from fees DB", len(rows))
     except Exception as e:
-        print(f"[internal] DB error in lookup_fee: {e}")
+        logger.error("DB error in lookup_fee: %s", e, exc_info=True)
         return "NOT_FOUND: Database error occurred."
 
     matched_course = None
@@ -26,8 +31,10 @@ def lookup_fee(course_name: str) -> str:
             matched_rows.append((duration, fee))
 
     if not matched_rows:
+        logger.warning("No fee match found for query=%r", query)
         return "NOT_FOUND: No official fee information exists for this course name."
 
+    logger.info("Fee match found — course=%s, %d option(s)", matched_course, len(matched_rows))
     lines = [f"Official fee information for {matched_course}:"]
     for duration, fee in matched_rows:
         lines.append(f"- {duration}: {fee}")
