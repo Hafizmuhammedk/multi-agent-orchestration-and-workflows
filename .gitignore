@@ -227,6 +227,5 @@ agent-env
 *.db
 
 /routers
-/services
 api.py
 sample.py
