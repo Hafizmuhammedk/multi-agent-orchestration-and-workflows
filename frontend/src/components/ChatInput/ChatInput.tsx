@@ -10,6 +10,9 @@ import {
   type KeyboardEvent,
 } from 'react'
 
+// Set to true when file attachments are ready to be enabled.
+const FILE_UPLOAD_ENABLED = false
+
 export interface ChatInputHandle {
   focus: () => void
 }
@@ -112,22 +115,26 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             ) : null}
 
             <div className="flex items-end gap-2">
-              <input
-                accept="image/*,.pdf"
-                className="sr-only"
-                multiple
-                onChange={handleFilesSelected}
-                ref={fileInputRef}
-                type="file"
-              />
-              <button
-                aria-label="Attach files"
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary"
-                onClick={() => fileInputRef.current?.click()}
-                type="button"
-              >
-                <Paperclip aria-hidden="true" className="size-5" />
-              </button>
+              {FILE_UPLOAD_ENABLED ? (
+                <>
+                  <input
+                    accept="image/*,.pdf"
+                    className="sr-only"
+                    multiple
+                    onChange={handleFilesSelected}
+                    ref={fileInputRef}
+                    type="file"
+                  />
+                  <button
+                    aria-label="Attach files"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary"
+                    onClick={() => fileInputRef.current?.click()}
+                    type="button"
+                  >
+                    <Paperclip aria-hidden="true" className="size-5" />
+                  </button>
+                </>
+              ) : null}
               <textarea
                 aria-label="Message AI Assistant"
                 className="max-h-40 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-2 text-sm leading-6 text-on-surface outline-none placeholder:text-on-surface-variant/50 sm:text-base"
