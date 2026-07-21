@@ -1,0 +1,8 @@
+agno
+sqlalchemy
+google-genai
+groq
+mcp
+streamlit
+fastapi
+uvicorn
