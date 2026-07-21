@@ -58,7 +58,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
             api_key=os.getenv("GROQ_API_KEY"),
         ),
         instructions=SYSTEM,
-        skills=Skills(loaders=[LocalSkills("agent3sk/skills")]),
+        skills=Skills(loaders=[LocalSkills("backend\agent3sk\skills")]),
         db=db,
         session_id=session_id,
         add_history_to_context=True,

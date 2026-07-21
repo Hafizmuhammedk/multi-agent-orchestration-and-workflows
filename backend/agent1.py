@@ -43,7 +43,7 @@ def create_alex_agent() -> Agent:
         role="Course Advisor - handles courses, admissions, syllabus, schedules, career guidance",
         model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
         instructions=ALEX_SYSTEM,
-        skills=Skills(loaders=[LocalSkills("agent1sk/SKILLS")]),
+        skills=Skills(loaders=[LocalSkills("backend\agent1sk\SKILLS")]),
     )
     logger.info("Alex agent created successfully")
     return alex
