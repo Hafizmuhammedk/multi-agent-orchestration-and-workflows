@@ -8,7 +8,7 @@ DB_PATH = "fees.db"
 
 def lookup_fee(course_name: str) -> str:
     query = course_name.strip().lower()
-    logger.debug("lookup_fee called — query=%r", query)
+    logger.debug("lookup_fee called - query=%r", query)
 
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -34,7 +34,7 @@ def lookup_fee(course_name: str) -> str:
         logger.warning("No fee match found for query=%r", query)
         return "NOT_FOUND: No official fee information exists for this course name."
 
-    logger.info("Fee match found — course=%s, %d option(s)", matched_course, len(matched_rows))
+    logger.info("Fee match found - course=%s, %d option(s)", matched_course, len(matched_rows))
     lines = [f"Official fee information for {matched_course}:"]
     for duration, fee in matched_rows:
         lines.append(f"- {duration}: {fee}")

@@ -1,14 +1,3 @@
-"""
-services/ai_service.py — AI Team Service
-=========================================
-
-Wraps the Agno agent team for use by FastAPI.
-
-Provides two methods:
-    - chat()    → returns the full response as a string (for POST /chat)
-    - stream()  → yields response text chunks (for GET /chat/stream)
-"""
-
 from typing import AsyncIterator
 from agno.run.team import RunContentEvent
 from logger import get_logger
@@ -59,11 +48,11 @@ class AIService:
         """
         await self.initialize()
 
-        logger.info("stream() started — message length=%d", len(message))
+        logger.info("stream() started - message length=%d", len(message))
         async for event in self.team.arun(message, stream=True):
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
 
 
-# Global singleton — shared across all FastAPI requests
+# Global singleton shared across all FastAPI requests.
 ai_service = AIService()

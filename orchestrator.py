@@ -1,13 +1,13 @@
 """
-orchestrator.py — Mentrex Academy Multi-Agent Orchestrator
+orchestrator.py - Mentrex Academy Multi-Agent Orchestrator
 ==========================================================
 
 Entry point for the terminal-based multi-agent chat system.
 
 Architecture:
-    Team Leader (router) ──► Simon   (Financial Manager — fees)
-                           ├► Alex    (Course Advisor — courses, admissions)
-                           └► Noonu   (AI & Web Mentor — teaching, code review)
+    Team Leader (router) -> Simon   (Financial Manager - fees)
+                           -> Alex    (Course Advisor - courses, admissions)
+                           -> Noonu   (AI & Web Mentor - teaching, code review)
 
 The orchestrator:
     1. Builds the three specialist agents.
@@ -51,7 +51,7 @@ async def create_team() -> Team:
     Returns:
         Team: The assembled team with route-based delegation.
     """
-    logger.info("Building agent team — mode=route, model=%s", MODEL)
+    logger.info("Building agent team - mode=route, model=%s", MODEL)
     simon = create_simon_agent()
     alex = create_alex_agent()
     mentor = create_mentor_agent()
@@ -73,7 +73,7 @@ async def create_team() -> Team:
         session_id=SESSION_ID,
         add_history_to_context=True,
         show_members_responses=True,
-        # Let the router see what each member said — critical for multi-turn flows
+        # Let the router see what each member said; critical for multi-turn flows.
         share_member_interactions=True,
         # Give members the team conversation history so they remember collected data
         add_team_history_to_members=True,
@@ -83,7 +83,7 @@ async def create_team() -> Team:
         exponential_backoff=True,
     )
 
-    logger.info("Agent team assembled — members: Simon, Alex, Noonu Bro")
+    logger.info("Agent team assembled - members: Simon, Alex, Noonu Bro")
     return team
 
 
@@ -98,14 +98,14 @@ async def main():
     logger.info("=" * 60)
 
     print("\n" + "=" * 60)
-    print("  Mentrex Academy — Multi-Agent Assistant")
+    print("  Mentrex Academy - Multi-Agent Assistant")
     print("=" * 60)
     print("  Type your message and press Enter to chat.")
     print("  Type 'exit' or 'quit' to end the session.")
     print("=" * 60 + "\n")
 
     team = await create_team()
-    logger.info("Chat loop started — waiting for user input")
+    logger.info("Chat loop started - waiting for user input")
 
     while True:
         try:
@@ -123,7 +123,7 @@ async def main():
             print("\nGoodbye!")
             break
 
-        logger.info("User message received — length=%d chars", len(user_input))
+        logger.info("User message received - length=%d chars", len(user_input))
         logger.debug("User message: %s", user_input)
 
         # Retry with backoff for rate-limit errors
@@ -139,8 +139,8 @@ async def main():
                             print(char, end="", flush=True)
                             await asyncio.sleep(0.03)
                 print("\n")
-                logger.info("Response delivered — length=%d chars", response_length)
-                # Small cooldown to avoid hitting TPM window on rapid messages
+                logger.info("Response delivered - length=%d chars", response_length)
+                # Small cooldown to avoid hitting TPM window on rapid messages.
                 await asyncio.sleep(1)
                 break  # success — exit retry loop
 
@@ -149,11 +149,11 @@ async def main():
                 if "rate_limit" in err_str or "429" in err_str:
                     wait = 4 * attempt  # 4s, 8s, 12s, 16s
                     logger.warning(
-                        "Rate limit hit (attempt %d/%d) — retrying in %ds",
+                        "Rate limit hit (attempt %d/%d) - retrying in %ds",
                         attempt, MAX_RETRIES, wait,
                     )
                     if attempt < MAX_RETRIES:
-                        print(f"\r[rate limited — retrying in {wait}s...]", end="", flush=True)
+                        print(f"\r[rate limited - retrying in {wait}s...]", end="", flush=True)
                         await asyncio.sleep(wait)
                     else:
                         logger.error("Rate limit: all retries exhausted")

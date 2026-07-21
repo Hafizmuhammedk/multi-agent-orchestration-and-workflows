@@ -1,5 +1,5 @@
 """
-agent1.py — Alex (Course Advisor) Agent
+agent1.py - Alex (Course Advisor) Agent
 ========================================
 
 Creates the "Alex" agent for the Mentrex Academy multi-agent system.
@@ -37,10 +37,10 @@ def create_alex_agent() -> Agent:
         Agent: The configured Alex agent with course-related
                skills loaded from local skill files.
     """
-    logger.info("Creating Alex (Course Advisor) agent — model=%s", MODEL)
+    logger.info("Creating Alex (Course Advisor) agent - model=%s", MODEL)
     alex = Agent(
         name="Alex",
-        role="Course Advisor — handles courses, admissions, syllabus, schedules, career guidance",
+        role="Course Advisor - handles courses, admissions, syllabus, schedules, career guidance",
         model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
         instructions=ALEX_SYSTEM,
         skills=Skills(loaders=[LocalSkills("agent1sk/SKILLS")]),

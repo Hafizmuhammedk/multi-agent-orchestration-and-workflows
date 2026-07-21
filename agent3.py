@@ -1,5 +1,5 @@
 """
-agent3.py — Noonu Bro (AI & Web Mentor) Agent
+agent3.py - Noonu Bro (AI & Web Mentor) Agent
 ==============================================
 
 Creates the "Noonu Bro" mentor agent for the Mentrex Academy
@@ -45,7 +45,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
                skills and conversation history.
     """
     logger.info(
-        "Creating Noonu Bro (Mentor) agent — model=%s, session_id=%s",
+        "Creating Noonu Bro (Mentor) agent - model=%s, session_id=%s",
         os.getenv("model"),
         session_id,
     )
