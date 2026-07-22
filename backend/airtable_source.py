@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from dotenv import load_dotenv
+from pyairtable import Api
 
 from logger import get_logger
 
@@ -36,12 +37,6 @@ def get_records(table_env: str, default_tables: tuple[str, ...]) -> list[dict[st
     token = os.getenv("AIRTABLE_TOKEN", "")
     base_id = os.getenv("AIRTABLE_BASE_ID", "")
     table_names = _table_names(table_env, default_tables)
-
-    try:
-        from pyairtable import Api
-    except Exception as exc:
-        logger.warning("pyairtable is unavailable: %s", exc)
-        return []
 
     api = Api(token)
 
