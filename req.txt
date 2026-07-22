@@ -1,5 +1,0 @@
-agno
-sqlalchemy
-google-genai
-groq
-mcp

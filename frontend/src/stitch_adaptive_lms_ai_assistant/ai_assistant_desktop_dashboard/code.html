@@ -1,0 +1,313 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>AI Tutor - Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;family=JetBrains+Mono&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-background": "#e2e1eb",
+                    "surface-container-low": "#1a1b22",
+                    "tertiary-container": "#a15100",
+                    "error-container": "#93000a",
+                    "primary-container": "#7c3aed",
+                    "surface-container": "#1e1f26",
+                    "on-secondary": "#302f3a",
+                    "surface-container-highest": "#33343c",
+                    "surface-bright": "#383940",
+                    "surface": "#12131a",
+                    "on-secondary-fixed-variant": "#464651",
+                    "on-error-container": "#ffdad6",
+                    "tertiary-fixed": "#ffdcc6",
+                    "surface-tint": "#d2bbff",
+                    "primary-fixed": "#eaddff",
+                    "on-tertiary": "#4f2500",
+                    "on-tertiary-container": "#ffe0cd",
+                    "surface-container-lowest": "#0c0e14",
+                    "on-primary-container": "#ede0ff",
+                    "background": "#12131a",
+                    "tertiary": "#ffb784",
+                    "secondary-fixed": "#e4e1ef",
+                    "tertiary-fixed-dim": "#ffb784",
+                    "outline": "#958da1",
+                    "on-secondary-fixed": "#1b1b25",
+                    "inverse-on-surface": "#2f3037",
+                    "secondary": "#c7c5d3",
+                    "on-secondary-container": "#b9b7c5",
+                    "on-primary-fixed-variant": "#5a00c6",
+                    "primary": "#d2bbff",
+                    "primary-fixed-dim": "#d2bbff",
+                    "on-surface": "#e2e1eb",
+                    "on-primary-fixed": "#25005a",
+                    "inverse-primary": "#732ee4",
+                    "on-tertiary-fixed": "#301400",
+                    "error": "#ffb4ab",
+                    "surface-dim": "#12131a",
+                    "on-error": "#690005",
+                    "secondary-container": "#494854",
+                    "surface-variant": "#33343c",
+                    "on-primary": "#3f008e",
+                    "outline-variant": "#4a4455",
+                    "on-surface-variant": "#ccc3d8",
+                    "surface-container-high": "#282a31",
+                    "on-tertiary-fixed-variant": "#713700",
+                    "secondary-fixed-dim": "#c7c5d3",
+                    "inverse-surface": "#e2e1eb"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "12px",
+                    "2xl": "20px",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "base": "4px",
+                    "2xl": "48px",
+                    "xs": "4px",
+                    "lg": "24px",
+                    "xl": "32px",
+                    "md": "16px",
+                    "max-width-chat": "800px",
+                    "sm": "8px"
+            },
+            "fontFamily": {
+                    "headline-lg": ["Geist", "sans-serif"],
+                    "body-sm": ["Inter", "sans-serif"],
+                    "body-lg": ["Inter", "sans-serif"],
+                    "label-caps": ["Inter", "sans-serif"],
+                    "headline-md": ["Geist", "sans-serif"],
+                    "code-snippet": ["JetBrains Mono", "monospace"],
+                    "body-md": ["Inter", "sans-serif"],
+                    "display": ["Geist", "sans-serif"]
+            },
+            "fontSize": {
+                    "headline-lg": ["32px", {"lineHeight": "1.2", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "body-sm": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}],
+                    "body-lg": ["18px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                    "label-caps": ["12px", {"lineHeight": "1", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                    "headline-md": ["24px", {"lineHeight": "1.3", "fontWeight": "600"}],
+                    "code-snippet": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}],
+                    "body-md": ["16px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                    "display": ["48px", {"lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "700"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #09090B;
+            color: #e2e1eb;
+            overflow: hidden;
+        }
+        .glass-panel {
+            background: rgba(21, 21, 31, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(39, 39, 42, 0.5);
+        }
+        .chat-input-focus:focus-within {
+            border-color: #7c3aed;
+            box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.3);
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .active-nav-indicator {
+            font-variation-settings: 'FILL' 1;
+        }
+    </style>
+</head>
+<body class="flex h-screen w-full font-body-md text-body-md">
+<!-- SideNavBar (Predicted Component Implementation) -->
+<aside class="h-screen w-[280px] hidden md:flex flex-col bg-surface-container-lowest border-r border-outline-variant p-md gap-sm">
+<div class="flex items-center gap-sm mb-lg px-xs">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-on-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">school</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md font-bold text-primary leading-tight">LMS Assistant</h1>
+<p class="text-on-surface-variant font-body-sm text-body-sm opacity-70">AI Specialist</p>
+</div>
+</div>
+<nav class="flex-1 flex flex-col gap-xs overflow-y-auto">
+<button class="bg-primary-container text-on-primary-container rounded-xl font-bold flex items-center gap-md p-md active:scale-95 transition-transform">
+<span class="material-symbols-outlined">add_comment</span>
+<span class="">New Chat</span>
+</button>
+<div class="mt-lg mb-xs px-md">
+<span class="font-label-caps text-label-caps text-on-surface-variant opacity-50">HISTORY</span>
+</div>
+<button class="text-on-surface-variant hover:bg-surface-container-high rounded-xl flex items-center gap-md p-md transition-colors duration-200 active:scale-95 transition-transform">
+<span class="material-symbols-outlined">history</span>
+<span class="">History</span>
+</button>
+<!-- Contextual History Mockup -->
+<div class="flex flex-col gap-xs ml-md border-l border-outline-variant/30 pl-sm mb-md">
+<div class="text-on-surface-variant/60 font-body-sm text-body-sm p-xs px-md hover:text-primary cursor-pointer truncate">MERN Stack Basics</div>
+<div class="text-on-surface-variant/60 font-body-sm text-body-sm p-xs px-md hover:text-primary cursor-pointer truncate">Python List Comprehension</div>
+</div>
+<button class="text-on-surface-variant hover:bg-surface-container-high rounded-xl flex items-center gap-md p-md transition-colors duration-200 active:scale-95 transition-transform">
+<span class="material-symbols-outlined">auto_stories</span>
+<span class="">Learning Paths</span>
+</button>
+<button class="text-on-surface-variant hover:bg-surface-container-high rounded-xl flex items-center gap-md p-md transition-colors duration-200 active:scale-95 transition-transform">
+<span class="material-symbols-outlined">folder_open</span>
+<span class="">Course Resources</span>
+</button>
+</nav>
+<div class="mt-auto flex flex-col gap-xs">
+<button class="bg-surface-container-high text-primary font-bold rounded-xl flex items-center justify-center gap-md p-md mb-md border border-primary/20 hover:bg-primary/10 transition-colors">
+<span class="">Upgrade to Pro</span>
+</button>
+<button class="text-on-surface-variant hover:bg-surface-container-high rounded-xl flex items-center gap-md p-md transition-colors duration-200">
+<span class="material-symbols-outlined">settings</span>
+<span class="">Settings</span>
+</button>
+<div class="flex items-center gap-md p-md mt-xs">
+<img class="w-10 h-10 rounded-full border border-outline-variant object-cover" data-alt="A professional headshot of a friendly educator, soft studio lighting, high-end corporate aesthetic, dark muted background, focusing on approachable expertise." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBrl1pUpJ0-Nf1t90HR2v_m5gEKWH3I3CaQEC7kF4LNPpPGi_19VdrKWUkXtG8OoS8OflfpLqIXaYuwm-irxso_1wbFKZTQfiWxAXKK-1jSjoz6Icv4DO5Tk_KDdGMd0aP9vNRMkqdSwzFWd36nmFdyBB8kfAqaJQL7P1g6dquTyVxMwDjfJ10OxYp3LYRDJR5T5atJwRsE7gogL9h_j8DG4z_hZVShLbaWBTv7L2b3BKyK7_5mBcZi">
+<div class="flex-1 overflow-hidden">
+<p class="font-bold text-on-surface truncate">Alex Rivers</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Premium Member</p>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<main class="flex-1 relative flex flex-col bg-background">
+<!-- Top Nav (Predicted Component Implementation) -->
+<header class="flex justify-between items-center w-full px-lg h-16 sticky top-0 z-50 bg-background/80 backdrop-blur-md">
+<div class="md:hidden flex items-center gap-sm">
+<span class="material-symbols-outlined text-primary">menu</span>
+<span class="font-headline-md text-headline-md font-extrabold text-primary">AI Tutor</span>
+</div>
+<div class="hidden md:flex gap-lg items-center h-full">
+<a class="text-primary font-bold border-b-2 border-primary pb-1 font-label-caps text-label-caps" href="#">Dashboard</a>
+<a class="text-on-surface-variant hover:text-primary transition-colors font-label-caps text-label-caps" href="#">My Courses</a>
+</div>
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-primary transition-colors">notifications</span>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-primary transition-colors">account_circle</span>
+</div>
+</header>
+<!-- Centered Chat Content -->
+<div class="flex-1 overflow-y-auto flex flex-col items-center pt-2xl px-md">
+<div class="w-full max-w-max-width-chat flex flex-col items-center">
+<!-- Welcome Section -->
+<div class="text-center mb-2xl">
+<div class="w-20 h-20 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-md border border-primary/20">
+<span class="material-symbols-outlined text-primary text-4xl" style="font-variation-settings: 'FILL' 1">smart_toy</span>
+</div>
+<h2 class="font-display text-display text-on-surface mb-xs">Welcome, Alex.</h2>
+<p class="text-on-surface-variant font-body-lg text-body-lg opacity-80 max-w-lg mx-auto">
+                        Your intelligent learning companion. How can I help you accelerate your studies today?
+                    </p>
+</div>
+<!-- Prompt Cards Bento-style Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-md w-full mb-24">
+<!-- Card 1 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">payments</span>
+<h3 class="font-bold text-on-surface mb-xs">Ask about course fees</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">Inquire about tuition, scholarships, and payment plans.</p>
+</button>
+<!-- Card 2 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">assignment_ind</span>
+<h3 class="font-bold text-on-surface mb-xs">Admission process</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">Learn about entry requirements and enrollment deadlines.</p>
+</button>
+<!-- Card 3 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">map</span>
+<h3 class="font-bold text-on-surface mb-xs">MERN roadmap</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">A structured path from basic HTML to professional Full-Stack development.</p>
+</button>
+<!-- Card 4 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">school</span>
+<h3 class="font-bold text-on-surface mb-xs">Exam preparation tips</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">Effective strategies and resources to help you excel in your upcoming assessments.</p>
+</button>
+<!-- Card 5 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">menu_book</span>
+<h3 class="font-bold text-on-surface mb-xs">Study techniques</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">Master active recall, spaced repetition, and other proven learning methods.</p>
+</button>
+<!-- Card 6 -->
+<button class="glass-panel p-lg rounded-2xl text-left hover:border-primary/50 transition-all duration-300 group">
+<span class="material-symbols-outlined text-primary mb-sm block group-hover:scale-110 transition-transform">work</span>
+<h3 class="font-bold text-on-surface mb-xs">Placement support</h3>
+<p class="text-on-surface-variant font-body-sm text-body-sm leading-relaxed">Connect with hiring partners, resume reviews, and interview prep.</p>
+</button>
+</div>
+</div>
+</div>
+<!-- Omnibar Input -->
+<div class="absolute bottom-0 left-0 w-full p-lg flex justify-center pointer-events-none">
+<div class="w-full max-w-[840px] pointer-events-auto">
+<div class="glass-panel chat-input-focus flex items-center gap-md p-sm px-md rounded-2xl shadow-2xl transition-all">
+<button class="w-10 h-10 rounded-xl hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined">attachment</span>
+</button>
+<input class="flex-1 bg-transparent border-none focus:ring-0 text-on-surface py-md font-body-md text-body-md placeholder:text-on-surface-variant/40" placeholder="Message LMS Assistant..." type="text">
+<button class="bg-primary-container text-on-primary-container w-10 h-10 rounded-xl flex items-center justify-center active:scale-90 transition-transform shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">arrow_upward</span>
+</button>
+</div>
+<p class="text-center text-[10px] text-on-surface-variant/40 mt-sm font-label-caps uppercase tracking-widest">AI can make mistakes. Verify important academic information.</p>
+</div>
+</div>
+<!-- BottomNavBar (Predicted Component Implementation - Mobile Only) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 py-2 md:hidden bg-surface-container border-t border-outline-variant shadow-lg rounded-t-xl">
+<button class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-2xl p-2 active:scale-90 transition-transform">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">chat</span>
+<span class="font-body-sm text-body-sm">Chat</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant p-2 active:scale-90 transition-transform hover:bg-surface-container-high">
+<span class="material-symbols-outlined">history</span>
+<span class="font-body-sm text-body-sm">History</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant p-2 active:scale-90 transition-transform hover:bg-surface-container-high">
+<span class="material-symbols-outlined">menu_book</span>
+<span class="font-body-sm text-body-sm">Resources</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-surface-variant p-2 active:scale-90 transition-transform hover:bg-surface-container-high">
+<span class="material-symbols-outlined">person</span>
+<span class="font-body-sm text-body-sm">Profile</span>
+</button>
+</nav>
+</main>
+<!-- Micro-interaction Script -->
+<script>
+        // Subtle input focus animation
+        const chatInput = document.querySelector('input');
+        const inputWrapper = chatInput.closest('.glass-panel');
+        
+        chatInput.addEventListener('focus', () => {
+            inputWrapper.classList.add('ring-1', 'ring-primary/30');
+        });
+        
+        chatInput.addEventListener('blur', () => {
+            inputWrapper.classList.remove('ring-1', 'ring-primary/30');
+        });
+
+        // Prompt card click interaction
+        document.querySelectorAll('.glass-panel.group').forEach(card => {
+            card.addEventListener('click', () => {
+                const title = card.querySelector('h3').innerText;
+                chatInput.value = `Tell me more about: ${title}`;
+                chatInput.focus();
+            });
+        });
+    </script>
+
+
+</body></html>
