@@ -51,7 +51,7 @@ export function MessageList({
                     : undefined
                 }
                 role={message.role}
-                specialistName={specialistName}
+                specialistName={message.agent?.name ?? specialistName}
                 timestamp={message.timestamp}
               />
             ))}
