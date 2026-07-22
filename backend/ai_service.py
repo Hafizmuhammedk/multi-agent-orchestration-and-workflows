@@ -1,5 +1,6 @@
 from typing import AsyncIterator
 from agno.run.team import RunContentEvent
+from chat_schemas import Agent
 from logger import get_logger
 from orchestrator import create_team
 logger = get_logger(__name__)
@@ -18,7 +19,7 @@ class AIService:
             self.team = await create_team()
             logger.info("Agent team ready")
 
-    async def chat(self, message: str) -> str:
+    async def chat(self, message: str, session_id: str) -> tuple[str, Agent]:
         """Run the team and return the full response text.
 
         Args:
@@ -30,14 +31,31 @@ class AIService:
         await self.initialize()
 
         full_response = ""
-        async for event in self.team.arun(message, stream=True):
+        selected_name = None
+        async for event in self.team.arun(
+            message, stream=True, session_id=session_id
+        ):
             if isinstance(event, RunContentEvent) and event.content:
                 full_response += event.content
 
-        logger.info("chat() delivered %d chars", len(full_response))
-        return full_response or "(no response)"
+            # Route-mode completion events carry the selected member response.
+            for member_response in getattr(event, "member_responses", []) or []:
+                selected_name = (
+                    getattr(member_response, "agent_name", None)
+                    or getattr(member_response, "team_name", None)
+                    or selected_name
+                )
 
-    async def stream(self, message: str) -> AsyncIterator[str]:
+        logger.info("chat() delivered %d chars", len(full_response))
+        agents = {
+            "Alex": Agent(id="course-advisor", name="Alex", role="Course Advisor"),
+            "Simon": Agent(id="financial-manager", name="Simon", role="Financial Manager"),
+            "Noonu Bro": Agent(id="web-mentor", name="Noonu Bro", role="AI & Web Mentor"),
+        }
+        selected_agent = agents.get(selected_name, agents["Noonu Bro"])
+        return full_response or "(no response)", selected_agent
+
+    async def stream(self, message: str, session_id: str) -> AsyncIterator[str]:
         """Run the team and yield response text chunk by chunk.
 
         Args:
@@ -49,7 +67,9 @@ class AIService:
         await self.initialize()
 
         logger.info("stream() started - message length=%d", len(message))
-        async for event in self.team.arun(message, stream=True):
+        async for event in self.team.arun(
+            message, stream=True, session_id=session_id
+        ):
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
 

@@ -11,12 +11,19 @@ Docs:
 import asyncio
 import json
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from ai_service import ai_service
-from chat_schemas import ChatRequest, ChatResponse
+from chat_schemas import (
+    ChatRequest,
+    ChatResponse,
+    Conversation,
+    ConversationCreate,
+    ConversationRename,
+)
+from conversation_store import conversation_store
 from logger import get_logger
 
 logger = get_logger(__name__)
@@ -27,7 +34,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Development CORS. In production, replace "*" with your frontend URL.
+# Local frontend origin. Configure this explicitly for each deployed environment.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -65,14 +72,30 @@ async def chat(request: ChatRequest) -> ChatResponse:
     )
 
     try:
-        response_text = await ai_service.chat(request.message)
-    except Exception:
+        conversation_store.get(request.session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+    conversation_store.add_message(request.session_id, "user", request.message)
+    try:
+        response_text, agent = await ai_service.chat(
+            request.message, request.session_id
+        )
+        assistant_message = conversation_store.add_message(
+            request.session_id, "assistant", response_text, agent
+        )
+    except Exception as exc:
         logger.exception("POST /chat failed")
-        response_text = "Sorry, something went wrong. Please try again."
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service is unavailable. Please try again.",
+        ) from exc
 
     return ChatResponse(
         response=response_text,
         session_id=request.session_id,
+        agent=agent,
+        message=assistant_message,
     )
 
 
@@ -87,7 +110,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
     async def event_generator():
         try:
-            async for chunk in ai_service.stream(request.message):
+            async for chunk in ai_service.stream(request.message, request.session_id):
                 yield f"data: {json.dumps({'chunk': chunk})}\n\n"
                 await asyncio.sleep(0)
         except Exception as exc:
@@ -104,3 +127,57 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.get("/conversations", response_model=list[Conversation], tags=["Conversations"])
+async def list_conversations() -> list[Conversation]:
+    return conversation_store.list()
+
+
+@app.post(
+    "/conversations",
+    response_model=Conversation,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Conversations"],
+)
+async def create_conversation(body: ConversationCreate) -> Conversation:
+    return conversation_store.create(body.title)
+
+
+@app.get(
+    "/conversations/{conversation_id}",
+    response_model=Conversation,
+    tags=["Conversations"],
+)
+async def get_conversation(conversation_id: str) -> Conversation:
+    try:
+        return conversation_store.get(conversation_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+
+@app.patch(
+    "/conversations/{conversation_id}",
+    response_model=Conversation,
+    tags=["Conversations"],
+)
+async def rename_conversation(
+    conversation_id: str, body: ConversationRename
+) -> Conversation:
+    try:
+        return conversation_store.rename(conversation_id, body.title)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+
+@app.delete(
+    "/conversations/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Conversations"],
+)
+async def delete_conversation(conversation_id: str) -> Response:
+    try:
+        conversation_store.delete(conversation_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

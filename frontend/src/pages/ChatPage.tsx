@@ -5,211 +5,228 @@ import { MessageList } from '../components/MessageList'
 import { Sidebar, type ChatHistoryEntry } from '../components/Sidebar'
 import { ChatLayout } from '../layouts/ChatLayout'
 import {
-  createMockResponse,
-  detectMockSpecialist,
-  initialConversations,
-  specialists,
-} from '../services/mockAiService'
-import type { ChatMessage, Conversation } from '../types/chat'
+  createConversation,
+  deleteConversation,
+  getConversation,
+  getHistory,
+  renameConversation,
+  sendMessage,
+} from '../services/chatApi'
+import type { APIError, Agent, Message, Conversation } from '../types/chat'
+
+const defaultAgent: Agent = {
+  id: 'web-mentor',
+  name: 'Noonu Bro',
+  role: 'AI & Web Mentor',
+}
 
 function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function createConversationTitle(message: string) {
-  const normalizedMessage = message.replace(/\s+/g, ' ').trim()
-
-  if (!normalizedMessage) {
-    return 'New conversation'
+function createLocalConversation(): Conversation {
+  return {
+    id: createId('unavailable'),
+    title: 'New conversation',
+    group: 'Today',
+    specialist: defaultAgent,
+    messages: [],
   }
+}
 
-  return normalizedMessage.length > 42
-    ? `${normalizedMessage.slice(0, 42)}…`
-    : normalizedMessage
+function createConversationTitle(message: string) {
+  const normalized = message.replace(/\s+/g, ' ').trim()
+  return normalized.length > 42 ? `${normalized.slice(0, 42)}…` : normalized
+}
+
+function friendlyError(error: unknown): string {
+  const apiError = error as APIError
+  return apiError.message || 'The assistant is unavailable. Please try again.'
 }
 
 export function ChatPage() {
-  const [conversations, setConversations] = useState(initialConversations)
-  const [activeConversationId, setActiveConversationId] = useState(
-    initialConversations[0].id,
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
+    null,
   )
   const [inputValue, setInputValue] = useState('')
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
-  const [typingConversationIds, setTypingConversationIds] = useState<string[]>(
-    [],
-  )
+  const [typingConversationIds, setTypingConversationIds] = useState<string[]>([])
   const inputRef = useRef<ChatInputHandle>(null)
-  const responseTimers = useRef(
-    new Map<string, ReturnType<typeof setTimeout>>(),
-  )
 
-  useEffect(
-    () => () => {
-      responseTimers.current.forEach((timer) => clearTimeout(timer))
-      responseTimers.current.clear()
-    },
-    [],
-  )
+  useEffect(() => {
+    let cancelled = false
+
+    const loadHistory = async () => {
+      try {
+        const history = await getHistory()
+        const nextConversations =
+          history.length > 0 ? history : [await createConversation()]
+        if (!cancelled) {
+          setConversations(nextConversations)
+          setActiveConversationId(nextConversations[0].id)
+        }
+      } catch {
+        if (!cancelled) {
+          const fallback = createLocalConversation()
+          setConversations([fallback])
+          setActiveConversationId(fallback.id)
+        }
+      }
+    }
+
+    void loadHistory()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const activeConversation =
-    conversations.find(
-      (conversation) => conversation.id === activeConversationId,
-    ) ?? conversations[0]
+    conversations.find((conversation) => conversation.id === activeConversationId) ??
+    conversations[0]
 
   const historyEntries = useMemo<ChatHistoryEntry[]>(
-    () =>
-      conversations.map(({ id, title, group }) => ({ id, title, group })),
+    () => conversations.map(({ id, title, group }) => ({ id, title, group })),
     [conversations],
   )
 
-  const isActiveConversationTyping = typingConversationIds.includes(
-    activeConversation.id,
-  )
+  const isActiveConversationTyping = activeConversation
+    ? typingConversationIds.includes(activeConversation.id)
+    : false
 
-  const scheduleMockResponse = (
+  const updateConversation = (
+    conversationId: string,
+    update: (conversation: Conversation) => Conversation,
+  ) => {
+    setConversations((current) =>
+      current.map((conversation) =>
+        conversation.id === conversationId ? update(conversation) : conversation,
+      ),
+    )
+  }
+
+  const requestAssistant = async (
     conversationId: string,
     prompt: string,
     messageToReplaceId?: string,
   ) => {
-    if (responseTimers.current.has(conversationId)) {
-      return
+    setTypingConversationIds((current) => [...current, conversationId])
+    try {
+      const response = await sendMessage(prompt, conversationId)
+      updateConversation(conversationId, (conversation) => ({
+        ...conversation,
+        specialist: response.agent,
+        messages: messageToReplaceId
+          ? conversation.messages.map((message) =>
+              message.id === messageToReplaceId ? response.message : message,
+            )
+          : [...conversation.messages, response.message],
+      }))
+    } catch (error: unknown) {
+      updateConversation(conversationId, (conversation) => ({
+        ...conversation,
+        messages: messageToReplaceId
+          ? conversation.messages.map((message) =>
+              message.id === messageToReplaceId
+                ? {
+                    id: messageToReplaceId,
+                    role: 'assistant',
+                    content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
+                    timestamp: new Date().toISOString(),
+                    agent: conversation.specialist,
+                  }
+                : message,
+            )
+          : [
+              ...conversation.messages,
+              {
+                id: createId('error'),
+                role: 'assistant',
+                content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
+                timestamp: new Date().toISOString(),
+                agent: conversation.specialist,
+              },
+            ],
+      }))
+    } finally {
+      setTypingConversationIds((current) =>
+        current.filter((id) => id !== conversationId),
+      )
     }
-
-    setTypingConversationIds((currentIds) => [
-      ...currentIds,
-      conversationId,
-    ])
-
-    const timer = setTimeout(() => {
-      const responseMessage: ChatMessage = {
-        id: messageToReplaceId ?? createId('assistant'),
-        role: 'assistant',
-        content: createMockResponse(prompt, Boolean(messageToReplaceId)),
-        timestamp: 'Just now',
-      }
-
-      setConversations((currentConversations) =>
-        currentConversations.map((conversation) => {
-          if (conversation.id !== conversationId) {
-            return conversation
-          }
-
-          const messages = messageToReplaceId
-            ? conversation.messages.map((message) =>
-                message.id === messageToReplaceId ? responseMessage : message,
-              )
-            : [...conversation.messages, responseMessage]
-
-          return { ...conversation, messages }
-        }),
-      )
-      setTypingConversationIds((currentIds) =>
-        currentIds.filter((id) => id !== conversationId),
-      )
-      responseTimers.current.delete(conversationId)
-    }, 1000)
-
-    responseTimers.current.set(conversationId, timer)
   }
 
   const handleSendMessage = (message: string, files: File[] = []) => {
-    if (isActiveConversationTyping) {
-      return
-    }
+    if (!activeConversation || isActiveConversationTyping) return
 
     const attachmentText = files
       .map((file) => `Attached file: **${file.name}**`)
       .join('\n')
     const content = [message, attachmentText].filter(Boolean).join('\n\n')
-    const specialist = detectMockSpecialist(content)
-    const userMessage: ChatMessage = {
+    const userMessage: Message = {
       id: createId('user'),
       role: 'user',
       content,
-      timestamp: 'Just now',
+      timestamp: new Date().toISOString(),
     }
 
-    setConversations((currentConversations) =>
-      currentConversations.map((conversation) => {
-        if (conversation.id !== activeConversation.id) {
-          return conversation
-        }
-
-        return {
-          ...conversation,
-          title:
-            conversation.messages.length === 0
-              ? createConversationTitle(message || files[0]?.name || '')
-              : conversation.title,
-          specialist,
-          messages: [...conversation.messages, userMessage],
-        }
-      }),
-    )
+    updateConversation(activeConversation.id, (conversation) => ({
+      ...conversation,
+      title:
+        conversation.messages.length === 0
+          ? createConversationTitle(message || files[0]?.name || '')
+          : conversation.title,
+      messages: [...conversation.messages, userMessage],
+    }))
     setInputValue('')
-    scheduleMockResponse(activeConversation.id, message || files[0]?.name || '')
+    void requestAssistant(activeConversation.id, content)
   }
 
-  const handleNewChat = () => {
-    const conversation: Conversation = {
-      id: createId('conversation'),
-      title: 'New conversation',
-      group: 'Today',
-      specialist: specialists.webMentor,
-      messages: [],
-    }
-
-    setConversations((currentConversations) => [
-      conversation,
-      ...currentConversations,
-    ])
-    setActiveConversationId(conversation.id)
-    setInputValue('')
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }
-
-  const handleDeleteChat = (chatId: string) => {
-    const pendingTimer = responseTimers.current.get(chatId)
-
-    if (pendingTimer) {
-      clearTimeout(pendingTimer)
-      responseTimers.current.delete(chatId)
-      setTypingConversationIds((currentIds) =>
-        currentIds.filter((id) => id !== chatId),
-      )
-    }
-
-    const remainingConversations = conversations.filter(
-      (conversation) => conversation.id !== chatId,
-    )
-
-    if (remainingConversations.length === 0) {
-      const replacement: Conversation = {
-        id: createId('conversation'),
-        title: 'New conversation',
-        group: 'Today',
-        specialist: specialists.webMentor,
-        messages: [],
-      }
-
-      setConversations([replacement])
-      setActiveConversationId(replacement.id)
-      return
-    }
-
-    setConversations(remainingConversations)
-
-    if (chatId === activeConversationId) {
-      setActiveConversationId(remainingConversations[0].id)
+  const handleNewChat = async () => {
+    try {
+      const conversation = await createConversation()
+      setConversations((current) => [conversation, ...current])
+      setActiveConversationId(conversation.id)
       setInputValue('')
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch {
+      // Keep the current, usable conversation when creation fails.
+    }
+  }
+
+  const handleDeleteChat = async (chatId: string) => {
+    try {
+      await deleteConversation(chatId)
+      let remaining = conversations.filter((conversation) => conversation.id !== chatId)
+      if (remaining.length === 0) remaining = [await createConversation()]
+      setConversations(remaining)
+      if (chatId === activeConversationId) setActiveConversationId(remaining[0].id)
+    } catch {
+      // Preserve the chat when the server could not delete it.
+    }
+  }
+
+  const handleRenameChat = async (chatId: string, title: string) => {
+    try {
+      const renamed = await renameConversation(chatId, title)
+      updateConversation(chatId, () => renamed)
+    } catch {
+      // Preserve the server-backed title when rename fails.
+    }
+  }
+
+  const handleChatSelect = async (chatId: string) => {
+    setActiveConversationId(chatId)
+    setInputValue('')
+    try {
+      const conversation = await getConversation(chatId)
+      updateConversation(chatId, () => conversation)
+    } catch {
+      // The already-loaded summary remains available.
     }
   }
 
   const handleRegenerate = (messageId: string) => {
-    if (isActiveConversationTyping) {
-      return
-    }
-
+    if (!activeConversation || isActiveConversationTyping) return
     const messageIndex = activeConversation.messages.findIndex(
       (message) => message.id === messageId,
     )
@@ -217,22 +234,16 @@ export function ChatPage() {
       .slice(0, messageIndex)
       .reverse()
       .find((message) => message.role === 'user')
-
-    if (!previousUserMessage) {
-      return
+    if (previousUserMessage) {
+      void requestAssistant(
+        activeConversation.id,
+        previousUserMessage.content,
+        messageId,
+      )
     }
-
-    scheduleMockResponse(
-      activeConversation.id,
-      previousUserMessage.content,
-      messageId,
-    )
   }
 
-  const handleChatSelect = (chatId: string) => {
-    setActiveConversationId(chatId)
-    setInputValue('')
-  }
+  if (!activeConversation) return null
 
   return (
     <ChatLayout
@@ -259,19 +270,11 @@ export function ChatPage() {
         <Sidebar
           activeChatId={activeConversation.id}
           chats={historyEntries}
-          onChatDelete={handleDeleteChat}
-          onChatRename={(chatId, title) =>
-            setConversations((currentConversations) =>
-              currentConversations.map((conversation) =>
-                conversation.id === chatId
-                  ? { ...conversation, title }
-                  : conversation,
-              ),
-            )
-          }
-          onChatSelect={handleChatSelect}
+          onChatDelete={(id) => void handleDeleteChat(id)}
+          onChatRename={(id, title) => void handleRenameChat(id, title)}
+          onChatSelect={(id) => void handleChatSelect(id)}
           onClose={() => setIsMobileSidebarOpen(false)}
-          onNewChat={handleNewChat}
+          onNewChat={() => void handleNewChat()}
         />
       }
     >

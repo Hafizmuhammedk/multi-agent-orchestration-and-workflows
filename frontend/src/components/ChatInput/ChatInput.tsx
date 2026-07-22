@@ -61,7 +61,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       if (disabled || (!message && files.length === 0)) {
         return
       }
-
       onSend(message, files)
       setFiles([])
 
