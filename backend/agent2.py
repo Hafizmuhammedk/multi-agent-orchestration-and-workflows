@@ -23,6 +23,7 @@ from agno.db.sqlite import SqliteDb
 from agno.models.groq import Groq
 from dotenv import load_dotenv
 
+from agno.tools.google.gmail import GmailTools
 from fees_tool import lookup_fee
 from logger import get_logger
 from prompt2 import SYSTEM as SIMON_SYSTEM
@@ -66,12 +67,18 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
     db_path = str(Path(__file__).parent / "tmp" / "agent.db")
     db = SqliteDb(db_file=db_path)
 
+    gmail_tool = GmailTools(
+        credentials_path= 'credentials.json',
+        token_path='token.json',
+        send_email=True,
+    )
+
     simon = Agent(
         name="Simon",
         role="Financial Manager - handles fees, EMI, payment plans, discounts, refund policy",
         model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
         instructions=SIMON_SYSTEM,
-        tools=[lookup_fee_tool],
+        tools=[lookup_fee_tool,gmail_tool],
         db=db,
         session_id=session_id,
         add_history_to_context=True,
