@@ -26,7 +26,7 @@ export const specialistDefinitions: Omit<LiveAgent, 'status'>[] = [
   },
   {
     id: 'web-mentor',
-    name: 'Noonu Bro',
+    name: 'Ethan',
     role: 'AI & Web Mentor',
     initial: 'N',
     handles: ['Programming', 'Debugging', 'React', 'MERN', 'Code Review'],
