@@ -1,7 +1,14 @@
 import axios from 'axios'
 import api from './axios'
 import { resolveSpecialist } from '../types/agent'
-import type { APIError, Agent, ChatResponse, Conversation, Message } from '../types/chat'
+import type {
+  APIError,
+  Agent,
+  ChatResponse,
+  Conversation,
+  Message,
+  RagUploadResponse,
+} from '../types/chat'
 
 interface RawChatResponse {
   response?: string
@@ -86,6 +93,39 @@ export function sendMessage(
     return normalizeChatResponse(response.data, conversationId)
   })
 }
+
+export function uploadRagFile(
+  file: File,
+  conversationId: string,
+  onProgress?: (progress: number) => void,
+): Promise<RagUploadResponse> {
+  return request(async () => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('session_id', conversationId)
+
+    const response = await api.post<RagUploadResponse>('/rag/upload', formData, {
+      // Let the browser set Content-Type with the correct boundary for multipart
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      onUploadProgress: (event) => {
+        if (!event.total) return
+        onProgress?.(Math.round((event.loaded / event.total) * 100))
+      },
+    })
+
+    const data = response.data
+
+    // Graceful fallback: use original file name if the server did not echo it back
+    if (!data.file_name) {
+      data.file_name = file.name
+    }
+
+    return data
+  })
+}
+
 
 export async function streamMessage(
   message: string,

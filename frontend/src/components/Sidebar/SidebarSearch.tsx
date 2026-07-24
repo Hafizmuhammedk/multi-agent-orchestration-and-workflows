@@ -7,11 +7,31 @@ interface SidebarSearchProps {
 
 export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
   return (
-    <label className="flex h-10 items-center gap-2 rounded-xl border border-outline-variant/60 bg-surface-container-low px-3 text-on-surface-variant transition-colors focus-within:border-primary-container">
-      <Search aria-hidden="true" className="size-4 shrink-0" />
+    <label
+      className="flex h-10 items-center gap-2 rounded-xl px-3 transition-all duration-200"
+      style={{
+        background: 'var(--bg-container)',
+        border: '1px solid var(--border-subtle)',
+        color: 'var(--text-secondary)',
+      }}
+      onFocus={(e) => {
+        const el = e.currentTarget as HTMLElement
+        el.style.borderColor = 'var(--border-default)'
+        el.style.boxShadow = '0 0 0 3px var(--gold-bg)'
+      }}
+      onBlur={(e) => {
+        const el = e.currentTarget as HTMLElement
+        el.style.borderColor = 'var(--border-subtle)'
+        el.style.boxShadow = ''
+      }}
+    >
+      <Search aria-hidden="true" className="size-4 shrink-0 opacity-50" />
       <span className="sr-only">Search chats</span>
       <input
-        className="min-w-0 flex-1 border-0 bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/50"
+        className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"
+        style={{
+          color: 'var(--text-primary)',
+        }}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search chats"
         type="search"
@@ -20,8 +40,15 @@ export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
       {value ? (
         <button
           aria-label="Clear chat search"
-          className="rounded-md p-0.5 text-on-surface-variant transition-colors hover:text-primary"
+          className="rounded-md p-0.5 transition-colors"
           onClick={() => onChange('')}
+          style={{ color: 'var(--text-muted)' }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
+          }}
           type="button"
         >
           <X aria-hidden="true" className="size-4" />

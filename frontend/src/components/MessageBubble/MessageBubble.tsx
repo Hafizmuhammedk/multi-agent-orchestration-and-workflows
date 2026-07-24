@@ -1,14 +1,17 @@
-import { Sparkles } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { FileText, Image } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { MarkdownContent } from './MarkdownContent'
 import {
   MessageActions,
   type MessageFeedback,
 } from './MessageActions'
+import type { UploadedAttachment } from '../../types/chat'
 
 export type MessageRole = 'user' | 'assistant'
 
 export interface MessageBubbleProps {
+  attachments?: UploadedAttachment[]
   content: string
   isStreaming?: boolean
   role: MessageRole
@@ -18,7 +21,43 @@ export interface MessageBubbleProps {
   onRegenerate?: () => void
 }
 
+/**
+ * StreamingContent renders assistant message text with a typewriter/fade-in
+ * effect while streaming. Each new chunk of content fades in smoothly.
+ * Uses a React ref to detect new content and apply a CSS animation class.
+ */
+function StreamingContent({
+  content,
+  isStreaming,
+}: {
+  content: string
+  isStreaming: boolean
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const prevLengthRef = useRef(content.length)
+
+  useEffect(() => {
+    if (!isStreaming || !containerRef.current) return
+    if (content.length > prevLengthRef.current) {
+      // Briefly add class to trigger CSS fade-in on the text node
+      const el = containerRef.current
+      el.classList.remove('stream-chunk')
+      // force reflow so animation restarts
+      void el.offsetHeight
+      el.classList.add('stream-chunk')
+      prevLengthRef.current = content.length
+    }
+  }, [content, isStreaming])
+
+  return (
+    <div ref={containerRef}>
+      <MarkdownContent content={content} />
+    </div>
+  )
+}
+
 export function MessageBubble({
+  attachments = [],
   content,
   isStreaming = false,
   role,
@@ -27,63 +66,147 @@ export function MessageBubble({
   onFeedback,
   onRegenerate,
 }: MessageBubbleProps) {
+  const [isVisible, setIsVisible] = useState(false)
+
+  useEffect(() => {
+    // Trigger entrance animation after mount
+    requestAnimationFrame(() => setIsVisible(true))
+  }, [])
+
+  const hasAttachments = attachments.length > 0
+  const attachmentList = hasAttachments ? (
+    <div className="mb-3 flex flex-wrap gap-2">
+      {attachments.map((attachment) => {
+        const isImage = attachment.mimeType.startsWith('image/')
+        const Icon = isImage ? Image : FileText
+
+        return (
+          <span
+            className="inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs"
+            key={attachment.id}
+            title={attachment.originalName}
+            style={{
+              background: 'var(--bg-container-high)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">{attachment.fileName}</span>
+          </span>
+        )
+      })}
+    </div>
+  ) : null
+
   if (role === 'user') {
     return (
-      <motion.article
-        animate={{ opacity: 1, y: 0 }}
+      <article
         className="flex w-full flex-col items-end"
-        initial={{ opacity: 0, y: 5 }}
-        transition={{ duration: 0.24, ease: 'easeOut' }}
+        style={{
+          opacity: isVisible ? 1 : 0,
+          transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
+          transition: 'opacity 0.28s ease, transform 0.28s ease',
+        }}
       >
-        <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-outline-variant bg-surface-container-low px-4 py-3 text-on-surface shadow-sm sm:max-w-[75%]">
-          <MarkdownContent content={content} />
+        <div
+          className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-3 shadow-sm sm:max-w-[75%]"
+          style={{
+            background: 'var(--bg-container-high)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {attachmentList}
+          {content ? <MarkdownContent content={content} /> : null}
         </div>
         {timestamp ? (
-          <time className="mr-1 mt-1.5 text-[10px] uppercase tracking-wider text-on-surface-variant/60">
+          <time
+            className="mr-1 mt-1.5 text-[10px] uppercase tracking-wider"
+            style={{ color: 'var(--text-muted)', opacity: 0.6 }}
+          >
             {timestamp}
           </time>
         ) : null}
-      </motion.article>
+      </article>
     )
   }
 
   return (
-    <motion.article
-      animate={{ opacity: 1, scale: isStreaming ? 0.99 : 1, y: 0 }}
+    <article
       aria-busy={isStreaming}
       className="flex w-full flex-col items-start"
-      initial={{ opacity: 0, scale: 0.98, y: 5 }}
-      transition={{ duration: isStreaming ? 0.24 : 0.3, ease: 'easeOut' }}
+      style={{
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
+        transition: 'opacity 0.32s ease, transform 0.32s ease',
+      }}
     >
-      <div className="mb-2 flex items-center gap-1.5 px-1 text-primary">
-        <Sparkles aria-hidden="true" className="size-4" fill="currentColor" />
-        <span className="text-xs font-semibold uppercase tracking-[0.06em]">
+      {/* AI label */}
+      <div className="mb-2 flex items-center gap-1.5 px-1">
+        <div
+          className="flex size-5 items-center justify-center rounded-md"
+          style={{
+            background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
+            border: '1px solid var(--border-default)',
+            boxShadow: '0 0 8px rgba(201,168,76,0.2)',
+          }}
+        >
+          <AIBrainIcon size={12} style={{ color: '#C9A84C' }} />
+        </div>
+        <span
+          className="gradient-text-gold text-xs font-semibold uppercase tracking-[0.06em]"
+        >
           {specialistName}
         </span>
         {timestamp ? (
-          <time className="ml-1 text-[10px] font-normal normal-case tracking-normal text-on-surface-variant/60">
+          <time
+            className="ml-1 text-[10px] font-normal normal-case tracking-normal"
+            style={{ color: 'var(--text-muted)', opacity: 0.7 }}
+          >
             {timestamp}
           </time>
         ) : null}
       </div>
+
+      {/* Message bubble */}
       <div
         aria-live="polite"
-        className={`w-full rounded-2xl rounded-tl-sm border border-outline-variant bg-surface-container p-4 transition-shadow duration-300 sm:max-w-[90%] sm:p-5 ${
-          isStreaming ? 'shadow-none' : 'shadow-sm'
-        }`}
+        className="w-full rounded-2xl rounded-tl-sm p-4 sm:max-w-[90%] sm:p-5"
+        style={{
+          background: 'var(--bg-container)',
+          border: '1px solid var(--border-default)',
+          boxShadow: isStreaming ? undefined : 'var(--shadow-card)',
+          color: 'var(--text-primary)',
+          transition: 'all 0.3s ease',
+        }}
       >
+        {attachmentList}
         {content ? (
-          <MarkdownContent content={content} />
+          <>
+            <StreamingContent content={content} isStreaming={isStreaming} />
+            {isStreaming && <span className="streaming-cursor" aria-hidden="true" />}
+          </>
         ) : (
           <div
-            className="flex min-h-7 items-center gap-3 text-sm text-on-surface-variant"
+            className="flex min-h-7 items-center gap-3 text-sm"
             role="status"
+            style={{ color: 'var(--text-secondary)' }}
           >
             <span>{specialistName} is thinking...</span>
             <span aria-hidden="true" className="flex gap-1">
-              <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-primary" />
+              <span
+                className="dot-1 size-1.5 rounded-full"
+                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+              />
+              <span
+                className="dot-2 size-1.5 rounded-full"
+                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+              />
+              <span
+                className="dot-3 size-1.5 rounded-full"
+                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+              />
             </span>
           </div>
         )}
@@ -95,6 +218,6 @@ export function MessageBubble({
           />
         ) : null}
       </div>
-    </motion.article>
+    </article>
   )
 }

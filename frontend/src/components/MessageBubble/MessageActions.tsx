@@ -23,18 +23,36 @@ export function MessageActions({
     onFeedback?.(value)
   }
 
-  const actionClassName =
-    'rounded-lg px-2 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container-highest hover:text-primary'
-
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-outline-variant/30 pt-3">
-      <CopyButton className={actionClassName} text={content} />
+    <div
+      className="mt-4 flex flex-wrap items-center gap-1 pt-3"
+      style={{ borderTop: '1px solid var(--border-subtle)' }}
+    >
+      <CopyButton
+        className="rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
+        style={{ color: 'var(--text-muted)' }}
+        text={content}
+      />
       <button
         aria-label="Like response"
         aria-pressed={feedback === 'like'}
-        className={`${actionClassName} inline-flex items-center gap-1.5 ${
-          feedback === 'like' ? 'bg-primary/10 text-primary' : ''
-        }`}
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
+        style={{
+          background: feedback === 'like' ? 'var(--gold-bg)' : undefined,
+          color: feedback === 'like' ? 'var(--gold-bright)' : 'var(--text-muted)',
+        }}
+        onMouseEnter={(e) => {
+          if (feedback !== 'like') {
+            (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
+          }
+        }}
+        onMouseLeave={(e) => {
+          if (feedback !== 'like') {
+            (e.currentTarget as HTMLElement).style.background = ''
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
+          }
+        }}
         onClick={() => updateFeedback('like')}
         type="button"
       >
@@ -44,9 +62,23 @@ export function MessageActions({
       <button
         aria-label="Dislike response"
         aria-pressed={feedback === 'dislike'}
-        className={`${actionClassName} inline-flex items-center gap-1.5 ${
-          feedback === 'dislike' ? 'bg-primary/10 text-primary' : ''
-        }`}
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
+        style={{
+          background: feedback === 'dislike' ? 'var(--gold-bg)' : undefined,
+          color: feedback === 'dislike' ? 'var(--gold-bright)' : 'var(--text-muted)',
+        }}
+        onMouseEnter={(e) => {
+          if (feedback !== 'dislike') {
+            (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
+          }
+        }}
+        onMouseLeave={(e) => {
+          if (feedback !== 'dislike') {
+            (e.currentTarget as HTMLElement).style.background = ''
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
+          }
+        }}
         onClick={() => updateFeedback('dislike')}
         type="button"
       >
@@ -54,7 +86,16 @@ export function MessageActions({
         <span className="hidden sm:inline">Dislike</span>
       </button>
       <button
-        className={`${actionClassName} ml-auto inline-flex items-center gap-1.5`}
+        className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
+        style={{ color: 'var(--text-muted)' }}
+        onMouseEnter={(e) => {
+          (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+          ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
+        }}
+        onMouseLeave={(e) => {
+          (e.currentTarget as HTMLElement).style.background = ''
+          ;(e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
+        }}
         onClick={onRegenerate}
         type="button"
       >

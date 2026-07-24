@@ -16,6 +16,7 @@ export interface Message {
   timestamp: string
   agent?: Agent | null
   streaming?: boolean
+  attachments?: UploadedAttachment[]
 }
 
 export type ChatMessage = Message
@@ -39,4 +40,23 @@ export interface APIError {
   message: string
   status?: number
   retryable: boolean
+}
+
+export interface RagUploadResponse {
+  status: string
+  file_name: string
+  session_id: string
+  namespace: string
+  pages: number
+  chunks: number
+}
+
+export interface UploadedAttachment {
+  id: string
+  fileName: string
+  originalName: string
+  mimeType: string
+  size: number
+  uploadedAt: string
+  response: RagUploadResponse
 }

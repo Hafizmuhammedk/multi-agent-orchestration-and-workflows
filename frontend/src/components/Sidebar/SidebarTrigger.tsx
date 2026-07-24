@@ -21,7 +21,14 @@ export function SidebarTrigger({
       aria-controls={controls}
       aria-expanded={isOpen}
       aria-label={isOpen ? 'Collapse navigation' : 'Expand navigation'}
-      className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary ${className}`}
+      className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-all duration-200 hover:text-primary ${className}`}
+      style={{}}
+      onMouseEnter={(e) => {
+        (e.currentTarget as HTMLElement).style.background = 'rgba(124, 106, 244, 0.08)'
+      }}
+      onMouseLeave={(e) => {
+        (e.currentTarget as HTMLElement).style.background = ''
+      }}
       onClick={onClick}
       ref={buttonRef}
       type="button"
