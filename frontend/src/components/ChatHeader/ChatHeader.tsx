@@ -1,4 +1,6 @@
-import { PanelLeftOpen, Sparkles, UsersRound } from 'lucide-react'
+import { Sparkles, UsersRound } from 'lucide-react'
+import type { Ref } from 'react'
+import { SidebarTrigger } from '../Sidebar'
 
 export type SpecialistStatus =
   | 'online'
@@ -17,8 +19,13 @@ export interface CurrentSpecialist {
 export interface ChatHeaderProps {
   specialist: CurrentSpecialist
   status?: SpecialistStatus
-  onOpenSidebar?: () => void
-  onOpenAgentPanel?: () => void
+  isSidebarOpen?: boolean
+  onToggleSidebar?: () => void
+  sidebarToggleRef?: Ref<HTMLButtonElement>
+  agentPanelControls?: string
+  agentPanelToggleRef?: Ref<HTMLButtonElement>
+  isAgentPanelOpen?: boolean
+  onToggleAgentPanel?: () => void
 }
 
 const statusDetails: Record<
@@ -42,8 +49,8 @@ const statusDetails: Record<
   },
   analyzing: {
     label: 'Analyzing',
-    dotClassName: 'bg-violet-400 animate-pulse',
-    textClassName: 'text-violet-300',
+    dotClassName: 'bg-primary animate-pulse',
+    textClassName: 'text-primary',
   },
   thinking: {
     label: 'Thinking',
@@ -65,22 +72,25 @@ const statusDetails: Record<
 export function ChatHeader({
   specialist,
   status = 'online',
-  onOpenSidebar,
-  onOpenAgentPanel,
+  isSidebarOpen = true,
+  onToggleSidebar,
+  sidebarToggleRef,
+  agentPanelControls = 'live-ai-specialists',
+  agentPanelToggleRef,
+  isAgentPanelOpen = true,
+  onToggleAgentPanel,
 }: ChatHeaderProps) {
   const currentStatus = statusDetails[status]
 
   return (
     <header className="flex h-full min-w-0 items-center gap-3 border-b border-outline-variant bg-background/80 px-3 backdrop-blur-md sm:px-4 md:px-6">
-      {onOpenSidebar ? (
-        <button
-          aria-label="Open navigation"
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary md:hidden"
-          onClick={onOpenSidebar}
-          type="button"
-        >
-          <PanelLeftOpen aria-hidden="true" className="size-5" />
-        </button>
+      {onToggleSidebar ? (
+        <SidebarTrigger
+          buttonRef={sidebarToggleRef}
+          controls="primary-navigation"
+          isOpen={isSidebarOpen}
+          onClick={onToggleSidebar}
+        />
       ) : null}
 
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -93,17 +103,14 @@ export function ChatHeader({
             AI Assistant
           </p>
           <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight sm:text-xs">
-            <span className="shrink-0 text-on-surface-variant/60">
-              Current Specialist
-            </span>
-            <span aria-hidden="true" className="text-outline-variant">
-              ·
-            </span>
             <span className="truncate font-semibold text-on-surface">
               {specialist.name}
             </span>
-            <span className="hidden truncate text-on-surface-variant/60 lg:inline">
-              — {specialist.role}
+            <span aria-hidden="true" className="text-outline">
+              ·
+            </span>
+            <span className="truncate text-on-surface-variant">
+              {specialist.role}
             </span>
           </div>
         </div>
@@ -120,11 +127,18 @@ export function ChatHeader({
         <span>{currentStatus.label}</span>
       </div>
 
-      {onOpenAgentPanel ? (
+      {onToggleAgentPanel ? (
         <button
-          aria-label="Open live AI specialists"
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary lg:hidden"
-          onClick={onOpenAgentPanel}
+          aria-controls={agentPanelControls}
+          aria-expanded={isAgentPanelOpen}
+          aria-label={
+            isAgentPanelOpen
+              ? 'Collapse live AI specialists'
+              : 'Expand live AI specialists'
+          }
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary"
+          onClick={onToggleAgentPanel}
+          ref={agentPanelToggleRef}
           type="button"
         >
           <UsersRound aria-hidden="true" className="size-5" />

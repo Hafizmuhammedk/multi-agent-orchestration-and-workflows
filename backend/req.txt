@@ -5,6 +5,7 @@ groq
 mcp
 streamlit
 fastapi
+python-multipart
 uvicorn
 google-api-python-client
 google-auth-httplib2

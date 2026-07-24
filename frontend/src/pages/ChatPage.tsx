@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChatHeader } from '../components/ChatHeader'
 import { AgentPanel } from '../components/AgentPanel'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
@@ -12,14 +13,40 @@ import {
   getConversation,
   getHistory,
   renameConversation,
-  sendMessage,
+  streamMessage,
+  uploadMedia,
 } from '../services/chatApi'
-import type { APIError, Agent, Message, Conversation } from '../types/chat'
+import type { APIError, Agent, Attachment, Message, Conversation } from '../types/chat'
 
 const defaultAgent: Agent = {
   id: 'web-mentor',
-  name: 'Noonu Bro',
+  name: 'Ethan',
   role: 'AI & Web Mentor',
+}
+
+const sidebarSessionKey = 'ai-assistant-sidebar-open'
+const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
+
+function getInitialSidebarState() {
+  if (typeof window === 'undefined') return true
+
+  const storedState = sessionStorage.getItem(sidebarSessionKey)
+  return storedState === null ? true : storedState === 'true'
+}
+
+function getIsDesktopViewport() {
+  return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+}
+
+function getInitialAgentPanelState() {
+  if (typeof window === 'undefined') return true
+
+  const storedState = sessionStorage.getItem(agentPanelSessionKey)
+  return storedState === null ? true : storedState === 'true'
+}
+
+function getIsLargeViewport() {
+  return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
 }
 
 function createId(prefix: string) {
@@ -46,16 +73,39 @@ function friendlyError(error: unknown): string {
   return apiError.message || 'The assistant is unavailable. Please try again.'
 }
 
+function createAttachmentPrompt(message: string, attachments: Attachment[]) {
+  const attachmentSummary = attachments
+    .map((attachment) => `- ${attachment.name} (${attachment.contentType})`)
+    .join('\n')
+
+  return [message, attachmentSummary && `Uploaded media:\n${attachmentSummary}`]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 export function ChatPage() {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   )
   const [inputValue, setInputValue] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(getInitialSidebarState)
+  const [isDesktopViewport, setIsDesktopViewport] = useState(getIsDesktopViewport)
+  const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(
+    getInitialAgentPanelState,
+  )
+  const [isLargeViewport, setIsLargeViewport] = useState(getIsLargeViewport)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [isMobileAgentPanelOpen, setIsMobileAgentPanelOpen] = useState(false)
   const [typingConversationIds, setTypingConversationIds] = useState<string[]>([])
+  const [waitingForFirstChunkIds, setWaitingForFirstChunkIds] = useState<string[]>(
+    [],
+  )
   const inputRef = useRef<ChatInputHandle>(null)
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null)
+  const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
   const {
     agents,
     activeAgent,
@@ -64,6 +114,36 @@ export function ChatPage() {
     startRouting,
     markResponseComplete,
   } = useMockAgentRouting()
+
+  useEffect(() => {
+    sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
+  }, [isSidebarOpen])
+
+  useEffect(() => {
+    sessionStorage.setItem(agentPanelSessionKey, String(isAgentPanelOpen))
+  }, [isAgentPanelOpen])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 768px)')
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsDesktopViewport(event.matches)
+      setIsMobileSidebarOpen(false)
+    }
+
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 1024px)')
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsLargeViewport(event.matches)
+      setIsMobileAgentPanelOpen(false)
+    }
+
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -97,13 +177,23 @@ export function ChatPage() {
     conversations[0]
 
   const historyEntries = useMemo<ChatHistoryEntry[]>(
-    () => conversations.map(({ id, title, group }) => ({ id, title, group })),
+    () =>
+      conversations.map(({ id, title, group, messages }) => ({
+        id,
+        title,
+        group,
+        timestamp: messages.at(-1)?.timestamp,
+      })),
     [conversations],
   )
 
   const isActiveConversationTyping = activeConversation
     ? typingConversationIds.includes(activeConversation.id)
     : false
+  const isWaitingForFirstChunk = activeConversation
+    ? waitingForFirstChunkIds.includes(activeConversation.id)
+    : false
+  const isStreaming = typingConversationIds.length > 0
 
   const updateConversation = (
     conversationId: string,
@@ -121,64 +211,109 @@ export function ChatPage() {
     prompt: string,
     messageToReplaceId?: string,
   ) => {
+    let respondingAgent: Agent | null = null
+    const assistantMessageId = messageToReplaceId ?? createId('assistant')
+    const streamedMessage: Message = {
+      id: assistantMessageId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date().toISOString(),
+      agent: null,
+      streaming: true,
+    }
+
     startRouting(prompt)
     setTypingConversationIds((current) => [...current, conversationId])
+    setWaitingForFirstChunkIds((current) => [...current, conversationId])
+    updateConversation(conversationId, (conversation) => ({
+      ...conversation,
+      messages: messageToReplaceId
+        ? conversation.messages.map((message) =>
+            message.id === messageToReplaceId ? streamedMessage : message,
+          )
+        : [...conversation.messages, streamedMessage],
+    }))
+
     try {
-      const response = await sendMessage(prompt, conversationId)
+      respondingAgent = await streamMessage(prompt, conversationId, {
+        onChunk: (chunk) => {
+          flushSync(() => {
+            setWaitingForFirstChunkIds((current) =>
+              current.filter((id) => id !== conversationId),
+            )
+            updateConversation(conversationId, (conversation) => ({
+              ...conversation,
+              messages: conversation.messages.map((message) =>
+                message.id === assistantMessageId
+                  ? { ...message, content: `${message.content}${chunk}` }
+                  : message,
+              ),
+            }))
+          })
+        },
+      })
+
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        specialist: response.agent,
-        messages: messageToReplaceId
-          ? conversation.messages.map((message) =>
-              message.id === messageToReplaceId ? response.message : message,
-            )
-          : [...conversation.messages, response.message],
+        specialist: respondingAgent ?? conversation.specialist,
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? { ...message, agent: respondingAgent, streaming: false }
+            : message,
+        ),
       }))
     } catch (error: unknown) {
+      const errorMessage = `${friendlyError(error)}\n\nUse the retry button below to try again.`
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        messages: messageToReplaceId
-          ? conversation.messages.map((message) =>
-              message.id === messageToReplaceId
-                ? {
-                    id: messageToReplaceId,
-                    role: 'assistant',
-                    content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
-                    timestamp: new Date().toISOString(),
-                    agent: conversation.specialist,
-                  }
-                : message,
-            )
-          : [
-              ...conversation.messages,
-              {
-                id: createId('error'),
-                role: 'assistant',
-                content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
-                timestamp: new Date().toISOString(),
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                content: message.content
+                  ? `${message.content}\n\n${errorMessage}`
+                  : errorMessage,
                 agent: conversation.specialist,
-              },
-            ],
+                streaming: false,
+              }
+            : message,
+        ),
       }))
     } finally {
-      markResponseComplete()
+      markResponseComplete(respondingAgent)
       setTypingConversationIds((current) =>
+        current.filter((id) => id !== conversationId),
+      )
+      setWaitingForFirstChunkIds((current) =>
         current.filter((id) => id !== conversationId),
       )
     }
   }
 
-  const handleSendMessage = (message: string, files: File[] = []) => {
-    if (!activeConversation || isActiveConversationTyping) return
+  const handleSendMessage = async (message: string, files: File[] = []) => {
+    if (!activeConversation || isStreaming || isUploading) return false
 
-    const attachmentText = files
-      .map((file) => `Attached file: **${file.name}**`)
-      .join('\n')
-    const content = [message, attachmentText].filter(Boolean).join('\n\n')
+    setUploadError(null)
+    setIsUploading(files.length > 0)
+    let attachments: Attachment[] = []
+
+    try {
+      attachments = files.length
+        ? await uploadMedia(files, activeConversation.id)
+        : []
+    } catch (error: unknown) {
+      setUploadError(friendlyError(error))
+      setIsUploading(false)
+      return false
+    }
+
+    const content = message || (attachments.length === 1 ? 'Shared a file' : 'Shared files')
+    const prompt = createAttachmentPrompt(message, attachments)
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
       content,
+      attachments,
       timestamp: new Date().toISOString(),
     }
 
@@ -191,7 +326,9 @@ export function ChatPage() {
       messages: [...conversation.messages, userMessage],
     }))
     setInputValue('')
-    void requestAssistant(activeConversation.id, content)
+    setIsUploading(false)
+    void requestAssistant(activeConversation.id, prompt)
+    return true
   }
 
   const handleNewChat = async () => {
@@ -221,7 +358,13 @@ export function ChatPage() {
   const handleRenameChat = async (chatId: string, title: string) => {
     try {
       const renamed = await renameConversation(chatId, title)
-      updateConversation(chatId, () => renamed)
+      updateConversation(chatId, (current) => ({
+        ...renamed,
+        messages:
+          current.messages.length > renamed.messages.length
+            ? current.messages
+            : renamed.messages,
+      }))
     } catch {
       // Preserve the server-backed title when rename fails.
     }
@@ -232,14 +375,18 @@ export function ChatPage() {
     setInputValue('')
     try {
       const conversation = await getConversation(chatId)
-      updateConversation(chatId, () => conversation)
+      updateConversation(chatId, (current) =>
+        current.messages.length > conversation.messages.length
+          ? current
+          : conversation,
+      )
     } catch {
       // The already-loaded summary remains available.
     }
   }
 
   const handleRegenerate = (messageId: string) => {
-    if (!activeConversation || isActiveConversationTyping) return
+    if (!activeConversation || isStreaming) return
     const messageIndex = activeConversation.messages.findIndex(
       (message) => message.id === messageId,
     )
@@ -250,7 +397,10 @@ export function ChatPage() {
     if (previousUserMessage) {
       void requestAssistant(
         activeConversation.id,
-        previousUserMessage.content,
+        createAttachmentPrompt(
+          previousUserMessage.content,
+          previousUserMessage.attachments ?? [],
+        ),
         messageId,
       )
     }
@@ -279,32 +429,61 @@ export function ChatPage() {
       }
       composer={
         <ChatInput
-          disabled={isActiveConversationTyping}
+          disabled={isStreaming || isUploading}
+          error={uploadError}
           onChange={setInputValue}
           onSend={handleSendMessage}
           ref={inputRef}
           resetKey={activeConversation.id}
+          uploading={isUploading}
           value={inputValue}
         />
       }
       header={
         <ChatHeader
-          onOpenAgentPanel={() => {
-            setIsMobileSidebarOpen(false)
-            setIsMobileAgentPanelOpen(true)
+          agentPanelControls={
+            isLargeViewport
+              ? 'live-ai-specialists'
+              : 'mobile-live-ai-specialists'
+          }
+          agentPanelToggleRef={agentPanelToggleRef}
+          isAgentPanelOpen={
+            isLargeViewport ? isAgentPanelOpen : isMobileAgentPanelOpen
+          }
+          isSidebarOpen={
+            isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen
+          }
+          onToggleAgentPanel={() => {
+            if (isLargeViewport) {
+              setIsAgentPanelOpen((current) => !current)
+            } else {
+              setIsMobileSidebarOpen(false)
+              setIsMobileAgentPanelOpen((current) => !current)
+            }
           }}
-          onOpenSidebar={() => {
-            setIsMobileAgentPanelOpen(false)
-            setIsMobileSidebarOpen(true)
+          onToggleSidebar={() => {
+            if (isDesktopViewport) {
+              setIsSidebarOpen((current) => !current)
+            } else {
+              setIsMobileAgentPanelOpen(false)
+              setIsMobileSidebarOpen((current) => !current)
+            }
           }}
+          sidebarToggleRef={sidebarToggleRef}
           specialist={displayedSpecialist}
           status={headerStatus}
         />
       }
       isMobileAgentPanelOpen={isMobileAgentPanelOpen}
+      isAgentPanelOpen={isAgentPanelOpen}
       isMobileSidebarOpen={isMobileSidebarOpen}
+      isSidebarOpen={isSidebarOpen}
       onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
+      onAgentPanelClose={() => setIsAgentPanelOpen(false)}
       onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
+      onSidebarClose={() => setIsSidebarOpen(false)}
+      sidebarToggleRef={sidebarToggleRef}
+      agentPanelToggleRef={agentPanelToggleRef}
       sidebar={
         <Sidebar
           activeChatId={activeConversation.id}
@@ -319,7 +498,7 @@ export function ChatPage() {
     >
       <MessageList
         conversationId={activeConversation.id}
-        isTyping={isActiveConversationTyping}
+        isTyping={isWaitingForFirstChunk}
         messages={activeConversation.messages}
         onRegenerate={handleRegenerate}
         onSuggestedQuestion={(question) => handleSendMessage(question)}

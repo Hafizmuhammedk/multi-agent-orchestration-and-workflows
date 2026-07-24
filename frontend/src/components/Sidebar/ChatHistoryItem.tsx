@@ -1,10 +1,12 @@
-import { Check, Pencil, Trash2, X } from 'lucide-react'
+import { Check, Pencil, Pin, Star, Trash2, X } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import type { ChatHistoryEntry } from './sidebar.types'
 
 interface ChatHistoryItemProps {
   chat: ChatHistoryEntry
   isActive: boolean
+  isFavorite: boolean
+  isPinned: boolean
   isRenaming: boolean
   renameValue: string
   onDelete: () => void
@@ -13,11 +15,33 @@ interface ChatHistoryItemProps {
   onRenameSave: () => void
   onRenameStart: () => void
   onSelect: () => void
+  onFavoriteToggle: () => void
+  onPinToggle: () => void
+}
+
+function formatChatDate(timestamp?: string) {
+  if (!timestamp) return 'Today'
+
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return 'Today'
+
+  const today = new Date()
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const daysAgo = Math.round(
+    (startOfToday.getTime() - startOfDate.getTime()) / 86_400_000,
+  )
+
+  if (daysAgo <= 0) return 'Today'
+  if (daysAgo === 1) return 'Yesterday'
+  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(date)
 }
 
 export function ChatHistoryItem({
   chat,
   isActive,
+  isFavorite,
+  isPinned,
   isRenaming,
   renameValue,
   onDelete,
@@ -26,6 +50,8 @@ export function ChatHistoryItem({
   onRenameSave,
   onRenameStart,
   onSelect,
+  onFavoriteToggle,
+  onPinToggle,
 }: ChatHistoryItemProps) {
   const handleRenameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
@@ -71,22 +97,51 @@ export function ChatHistoryItem({
 
   return (
     <div
-      className={`group flex items-center rounded-xl transition-colors ${
+      className={`group relative flex items-center rounded-xl transition-colors before:absolute before:bottom-2 before:left-0 before:top-2 before:w-0.5 before:rounded-full before:transition-colors ${
         isActive
-          ? 'bg-surface-container-high text-on-surface'
+          ? 'bg-surface-container-low text-on-surface before:bg-primary'
           : 'text-on-surface-variant hover:bg-surface-container-low'
       }`}
     >
       <button
         aria-current={isActive ? 'page' : undefined}
-        className="min-w-0 flex-1 truncate px-3 py-2.5 text-left text-sm"
+        className="min-w-0 flex-1 px-3 py-2 text-left"
         onClick={onSelect}
         title={chat.title}
         type="button"
       >
-        {chat.title}
+        <span className="block truncate text-sm">{chat.title}</span>
+        <span className="mt-0.5 block text-[10px] text-on-surface-variant/60">
+          {formatChatDate(chat.timestamp)}
+        </span>
       </button>
       <div className="flex shrink-0 items-center pr-1 opacity-100 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+        <button
+          aria-label={isPinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
+          aria-pressed={isPinned}
+          className={`rounded-md p-1 text-on-surface-variant transition-colors hover:bg-surface-container-highest hover:text-primary ${
+            isPinned ? 'text-primary' : ''
+          }`}
+          onClick={onPinToggle}
+          type="button"
+        >
+          <Pin aria-hidden="true" className="size-3" fill={isPinned ? 'currentColor' : 'none'} />
+        </button>
+        <button
+          aria-label={
+            isFavorite
+              ? `Remove ${chat.title} from favorites`
+              : `Add ${chat.title} to favorites`
+          }
+          aria-pressed={isFavorite}
+          className={`rounded-md p-1 text-on-surface-variant transition-colors hover:bg-surface-container-highest hover:text-warning ${
+            isFavorite ? 'text-warning' : ''
+          }`}
+          onClick={onFavoriteToggle}
+          type="button"
+        >
+          <Star aria-hidden="true" className="size-3" fill={isFavorite ? 'currentColor' : 'none'} />
+        </button>
         <button
           aria-label={`Rename ${chat.title}`}
           className="rounded-lg p-1.5 text-on-surface-variant transition-colors hover:bg-surface-container-highest hover:text-primary"

@@ -1,9 +1,10 @@
 import {
   BriefcaseBusiness,
-  ClipboardCheck,
+  CircleDollarSign,
   CodeXml,
-  Map,
-  WalletCards,
+  Compass,
+  FileCheck2,
+  Server,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -16,34 +17,40 @@ interface SuggestedQuestion {
 
 const suggestedQuestions: SuggestedQuestion[] = [
   {
-    title: 'MERN roadmap',
-    prompt: 'Create a MERN stack learning roadmap for me.',
-    description: 'Build a structured path from fundamentals to a full-stack project.',
-    icon: Map,
-  },
-  {
-    title: 'React Hooks',
-    prompt: 'Explain React Hooks with practical examples.',
-    description: 'Understand state, effects, cleanup, and custom hooks.',
+    title: 'React',
+    prompt: 'Explain React concepts with practical examples.',
+    description: 'Components, hooks, state, and modern patterns.',
     icon: CodeXml,
   },
   {
-    title: 'Course Fees',
-    prompt: 'What should I know about course fees and payment plans?',
-    description: 'Review tuition, scholarships, and installment options.',
-    icon: WalletCards,
+    title: 'Node.js',
+    prompt: 'Create a practical Node.js learning plan for me.',
+    description: 'APIs, asynchronous code, databases, and deployment.',
+    icon: Server,
   },
   {
-    title: 'Admission Process',
+    title: 'Admissions',
     prompt: 'Explain the admission process and required documents.',
-    description: 'Learn about eligibility, documents, and enrollment steps.',
-    icon: ClipboardCheck,
+    description: 'Eligibility, documents, deadlines, and enrollment.',
+    icon: FileCheck2,
   },
   {
-    title: 'Placement',
+    title: 'Fees',
+    prompt: 'What should I know about course fees and payment plans?',
+    description: 'Tuition, scholarships, and installment options.',
+    icon: CircleDollarSign,
+  },
+  {
+    title: 'Placements',
     prompt: 'How can I prepare for placement opportunities?',
-    description: 'Plan your portfolio, resume, and interview preparation.',
+    description: 'Portfolio, résumé, interviews, and job preparation.',
     icon: BriefcaseBusiness,
+  },
+  {
+    title: 'Career Roadmap',
+    prompt: 'Create a personalized technology career roadmap for me.',
+    description: 'Turn your goals into a focused learning path.',
+    icon: Compass,
   },
 ]
 
@@ -55,17 +62,15 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
   return (
     <section className="my-auto w-full py-6" aria-labelledby="suggestions-title">
       <div className="mb-8 text-center">
-        <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-          <CodeXml aria-hidden="true" className="size-7" />
-        </div>
+        <p className="mb-2 text-sm font-medium text-primary">Good Evening,</p>
         <h2
           className="font-heading text-2xl font-semibold text-on-surface sm:text-3xl"
           id="suggestions-title"
         >
-          How can I help?
+          Welcome back.
         </h2>
         <p className="mt-2 text-sm text-on-surface-variant/70 sm:text-base">
-          Choose a question or write your own message below.
+          How can I help you today?
         </p>
       </div>
 
@@ -75,7 +80,7 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
 
           return (
             <button
-              className="rounded-2xl border border-outline-variant/50 bg-surface-container-low/70 p-4 text-left backdrop-blur-xl transition-colors hover:border-primary/50 hover:bg-surface-container-low"
+              className="rounded-xl border border-outline-variant bg-surface-container p-4 text-left shadow-sm transition-[background-color,border-color,transform] hover:-translate-y-0.5 hover:border-primary/40 hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               key={question.title}
               onClick={() => onSelect(question.prompt)}
               type="button"

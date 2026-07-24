@@ -1,4 +1,4 @@
-import { ArrowUp, Paperclip, X } from 'lucide-react'
+import { ArrowUp, LoaderCircle, Paperclip, X } from 'lucide-react'
 import {
   forwardRef,
   useEffect,
@@ -10,8 +10,8 @@ import {
   type KeyboardEvent,
 } from 'react'
 
-// Set to true when file attachments are ready to be enabled.
-const FILE_UPLOAD_ENABLED = false
+const MAX_FILES = 5
+const MAX_FILE_SIZE = 10 * 1024 * 1024
 
 export interface ChatInputHandle {
   focus: () => void
@@ -20,14 +20,24 @@ export interface ChatInputHandle {
 export interface ChatInputProps {
   value: string
   disabled?: boolean
+  error?: string | null
+  uploading?: boolean
   resetKey?: string
   onChange: (value: string) => void
-  onSend: (message: string, files: File[]) => void
+  onSend: (message: string, files: File[]) => Promise<boolean | void> | boolean | void
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput(
-    { value, disabled = false, resetKey, onChange, onSend },
+    {
+      value,
+      disabled = false,
+      error,
+      uploading = false,
+      resetKey,
+      onChange,
+      onSend,
+    },
     forwardedRef,
   ) {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -55,13 +65,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`
     }, [value])
 
-    const submitMessage = () => {
+    const submitMessage = async () => {
       const message = value.trim()
 
       if (disabled || (!message && files.length === 0)) {
         return
       }
-      onSend(message, files)
+      const sent = await onSend(message, files)
+      if (sent === false) return
+
       setFiles([])
 
       if (fileInputRef.current) {
@@ -76,18 +88,21 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         !event.nativeEvent.isComposing
       ) {
         event.preventDefault()
-        submitMessage()
+        void submitMessage()
       }
     }
 
     const handleFilesSelected = (event: ChangeEvent<HTMLInputElement>) => {
-      setFiles(Array.from(event.target.files ?? []))
+      const selectedFiles = Array.from(event.target.files ?? [])
+        .filter((file) => file.size <= MAX_FILE_SIZE)
+        .slice(0, MAX_FILES)
+      setFiles(selectedFiles)
     }
 
     return (
-      <div className="w-full bg-gradient-to-t from-background via-background/95 to-transparent px-4 pb-4 pt-3 md:px-6 md:pb-5">
-        <div className="mx-auto w-full max-w-[800px]">
-          <div className="rounded-[20px] border border-outline-variant/50 bg-surface-container-low/80 p-2 shadow-2xl backdrop-blur-xl transition-colors focus-within:border-primary-container">
+      <div className="w-full bg-background px-4 pb-4 pt-3 md:px-6 md:pb-5">
+        <div className="mx-auto w-full max-w-[920px]">
+          <div className="rounded-[20px] border border-outline-variant bg-surface-container-low p-2 shadow-sm transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
             {files.length > 0 ? (
               <div className="flex flex-wrap gap-2 px-2 pb-2">
                 {files.map((file) => (
@@ -114,26 +129,25 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             ) : null}
 
             <div className="flex items-end gap-2">
-              {FILE_UPLOAD_ENABLED ? (
-                <>
-                  <input
-                    accept="image/*,.pdf"
-                    className="sr-only"
-                    multiple
-                    onChange={handleFilesSelected}
-                    ref={fileInputRef}
-                    type="file"
-                  />
-                  <button
-                    aria-label="Attach files"
-                    className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary"
-                    onClick={() => fileInputRef.current?.click()}
-                    type="button"
-                  >
-                    <Paperclip aria-hidden="true" className="size-5" />
-                  </button>
-                </>
-              ) : null}
+              <input
+                accept="image/png,image/jpeg,image/gif,image/webp,application/pdf"
+                className="sr-only"
+                disabled={disabled}
+                multiple
+                onChange={handleFilesSelected}
+                ref={fileInputRef}
+                type="file"
+              />
+              <button
+                aria-label="Attach images or PDFs"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={disabled}
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach up to 5 images or PDFs (10 MB each)"
+                type="button"
+              >
+                <Paperclip aria-hidden="true" className="size-5" />
+              </button>
               <textarea
                 aria-label="Message AI Assistant"
                 className="max-h-40 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-2 text-sm leading-6 text-on-surface outline-none placeholder:text-on-surface-variant/50 sm:text-base"
@@ -146,18 +160,35 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               />
               <button
                 aria-label="Send message"
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary-container shadow-lg shadow-primary-container/20 transition-transform enabled:hover:scale-105 enabled:active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary shadow-sm transition-colors enabled:hover:bg-primary/90 enabled:active:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-40"
                 disabled={disabled || (!value.trim() && files.length === 0)}
-                onClick={submitMessage}
+                onClick={() => void submitMessage()}
                 type="button"
               >
-                <ArrowUp aria-hidden="true" className="size-5" />
+                {uploading ? (
+                  <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
+                ) : (
+                  <ArrowUp aria-hidden="true" className="size-5" />
+                )}
               </button>
             </div>
           </div>
-          <p className="mt-2 text-center text-[10px] uppercase tracking-widest text-on-surface-variant/40">
-            AI can make mistakes. Verify important academic information.
-          </p>
+          {error ? (
+            <p className="mt-2 px-2 text-xs text-danger" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-on-surface-variant/60">
+            <span>
+              <kbd className="font-sans text-on-surface-variant">Enter</kbd> to send
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <kbd className="font-sans text-on-surface-variant">Shift + Enter</kbd> for a new line
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>AI can make mistakes.</span>
+          </div>
         </div>
       </div>
     )

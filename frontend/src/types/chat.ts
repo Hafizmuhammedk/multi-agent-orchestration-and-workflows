@@ -9,12 +9,22 @@ export interface Agent {
 
 export type Specialist = Agent
 
+export interface Attachment {
+  id: string
+  name: string
+  contentType: string
+  size: number
+  url: string
+}
+
 export interface Message {
   id: string
   role: MessageRole
   content: string
   timestamp: string
   agent?: Agent | null
+  attachments?: Attachment[]
+  streaming?: boolean
 }
 
 export type ChatMessage = Message

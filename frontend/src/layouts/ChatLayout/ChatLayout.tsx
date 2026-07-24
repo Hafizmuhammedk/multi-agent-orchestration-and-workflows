@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 export interface ChatLayoutProps {
   children?: ReactNode
@@ -7,10 +7,16 @@ export interface ChatLayoutProps {
   composer?: ReactNode
   mobileNavigation?: ReactNode
   agentPanel?: ReactNode
+  isAgentPanelOpen?: boolean
+  isSidebarOpen?: boolean
   isMobileSidebarOpen?: boolean
   isMobileAgentPanelOpen?: boolean
   onMobileSidebarClose?: () => void
   onMobileAgentPanelClose?: () => void
+  onSidebarClose?: () => void
+  onAgentPanelClose?: () => void
+  agentPanelToggleRef?: RefObject<HTMLButtonElement | null>
+  sidebarToggleRef?: RefObject<HTMLButtonElement | null>
 }
 
 export function ChatLayout({
@@ -20,37 +26,135 @@ export function ChatLayout({
   composer,
   mobileNavigation,
   agentPanel,
+  isAgentPanelOpen = true,
+  isSidebarOpen = true,
   isMobileSidebarOpen = false,
   isMobileAgentPanelOpen = false,
   onMobileSidebarClose,
   onMobileAgentPanelClose,
+  onSidebarClose,
+  onAgentPanelClose,
+  agentPanelToggleRef,
+  sidebarToggleRef,
 }: ChatLayoutProps) {
+  const sidebarRef = useRef<HTMLElement>(null)
+  const mobileAgentPanelRef = useRef<HTMLElement>(null)
+
   useEffect(() => {
     if (!isMobileSidebarOpen) {
       return
     }
 
-    const handleEscape = (event: KeyboardEvent) => {
+    const sidebarElement = sidebarRef.current
+    const focusableElements = sidebarElement?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )
+    const sidebarToggleElement = sidebarToggleRef?.current
+
+    focusableElements?.[0]?.focus()
+
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onMobileSidebarClose?.()
+        return
+      }
+
+      if (event.key === 'Tab' && focusableElements?.length) {
+        const firstElement = focusableElements[0]
+        const lastElement = focusableElements[focusableElements.length - 1]
+
+        if (event.shiftKey && document.activeElement === firstElement) {
+          event.preventDefault()
+          lastElement.focus()
+        } else if (!event.shiftKey && document.activeElement === lastElement) {
+          event.preventDefault()
+          firstElement.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      sidebarToggleElement?.focus()
+    }
+  }, [isMobileSidebarOpen, onMobileSidebarClose, sidebarToggleRef])
+
+  useEffect(() => {
+    if (!isMobileSidebarOpen && !isMobileAgentPanelOpen) return
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [isMobileAgentPanelOpen, isMobileSidebarOpen])
+
+  useEffect(() => {
+    if (!isSidebarOpen) return
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && window.matchMedia('(min-width: 768px)').matches) {
+        onSidebarClose?.()
+        sidebarToggleRef?.current?.focus()
       }
     }
 
     document.addEventListener('keydown', handleEscape)
-
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [isMobileSidebarOpen, onMobileSidebarClose])
+  }, [isSidebarOpen, onSidebarClose, sidebarToggleRef])
 
   useEffect(() => {
     if (!isMobileAgentPanelOpen) return
 
+    const focusableElements = mobileAgentPanelRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )
+    const toggleElement = agentPanelToggleRef?.current
+    focusableElements?.[0]?.focus()
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onMobileAgentPanelClose?.()
+        return
+      }
+
+      if (event.key === 'Tab' && focusableElements?.length) {
+        const firstElement = focusableElements[0]
+        const lastElement = focusableElements[focusableElements.length - 1]
+
+        if (event.shiftKey && document.activeElement === firstElement) {
+          event.preventDefault()
+          lastElement.focus()
+        } else if (!event.shiftKey && document.activeElement === lastElement) {
+          event.preventDefault()
+          firstElement.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      toggleElement?.focus()
+    }
+  }, [agentPanelToggleRef, isMobileAgentPanelOpen, onMobileAgentPanelClose])
+
+  useEffect(() => {
+    if (!isAgentPanelOpen) return
+
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onMobileAgentPanelClose?.()
+      if (event.key === 'Escape' && window.matchMedia('(min-width: 1024px)').matches) {
+        onAgentPanelClose?.()
+        agentPanelToggleRef?.current?.focus()
+      }
     }
 
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [isMobileAgentPanelOpen, onMobileAgentPanelClose])
+  }, [agentPanelToggleRef, isAgentPanelOpen, onAgentPanelClose])
 
   return (
     <div className="h-dvh min-h-0 overflow-hidden bg-background text-on-surface">
@@ -68,13 +172,20 @@ export function ChatLayout({
 
         <aside
           aria-label="Primary navigation"
-          className={`fixed inset-y-0 left-0 z-50 h-full w-[min(280px,85vw)] shrink-0 border-r border-outline-variant bg-surface-container-lowest shadow-2xl transition-[transform,visibility] duration-200 ease-out md:static md:z-auto md:w-[280px] md:translate-x-0 md:visible md:shadow-none ${
+          id="primary-navigation"
+          inert={!isSidebarOpen && !isMobileSidebarOpen}
+          ref={sidebarRef}
+          className={`fixed inset-y-0 left-0 z-50 h-full w-[min(280px,85vw)] shrink-0 border-r border-outline-variant bg-surface-container-lowest shadow-xl transition-[transform,visibility] duration-300 ease-out md:static md:z-auto md:translate-x-0 md:visible md:overflow-hidden md:shadow-none md:transition-[width,border-color] ${
             isMobileSidebarOpen
               ? 'visible translate-x-0'
               : 'invisible -translate-x-full'
+          } ${
+            isSidebarOpen
+              ? 'md:w-[280px]'
+              : 'md:w-0 md:border-transparent'
           }`}
         >
-          {sidebar}
+          <div className="h-full w-[min(280px,85vw)] md:w-[280px]">{sidebar}</div>
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
@@ -92,9 +203,15 @@ export function ChatLayout({
           <>
             <aside
               aria-label="Live AI specialists"
-              className="hidden h-full w-[320px] shrink-0 border-l border-outline-variant bg-surface-container-lowest lg:block"
+              id="live-ai-specialists"
+              inert={!isAgentPanelOpen}
+              className={`hidden h-full shrink-0 overflow-hidden border-l bg-surface-container-lowest transition-[width,border-color] duration-300 lg:block ${
+                isAgentPanelOpen
+                  ? 'w-[320px] border-outline-variant'
+                  : 'w-0 border-transparent'
+              }`}
             >
-              {agentPanel}
+              <div className="h-full w-[320px]">{agentPanel}</div>
             </aside>
 
             <button
@@ -109,7 +226,10 @@ export function ChatLayout({
             />
             <aside
               aria-label="Live AI specialists"
-              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(320px,88vw)] border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
+              id="mobile-live-ai-specialists"
+              inert={!isMobileAgentPanelOpen}
+              ref={mobileAgentPanelRef}
+              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(320px,88vw)] border-l border-outline-variant bg-surface-container-lowest shadow-xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
                 isMobileAgentPanelOpen
                   ? 'visible translate-x-0'
                   : 'invisible translate-x-full'
