@@ -21,7 +21,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from fastapi.staticfiles import StaticFiles
 
 from ai_service import ai_service
 from chat_schemas import (
@@ -33,7 +32,6 @@ from chat_schemas import (
 )
 from conversation_store import conversation_store
 from logger import get_logger
-from routes.upload import UPLOAD_ROOT, router as upload_router
 
 logger = get_logger(__name__)
 
@@ -53,11 +51,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads/files", StaticFiles(directory=UPLOAD_ROOT), name="uploads")
-app.include_router(upload_router)
-
 
 @app.on_event("startup")
 async def startup() -> None:

@@ -37,7 +37,6 @@ export function MessageList({
           <div className="flex flex-col gap-8">
             {messages.map((message) => (
               <MessageBubble
-                attachments={message.attachments}
                 content={message.content}
                 key={message.id}
                 onFeedback={
