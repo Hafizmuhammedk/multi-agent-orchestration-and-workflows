@@ -1,6 +1,13 @@
-import { PanelLeftOpen, Sparkles } from 'lucide-react'
+import { PanelLeftOpen, Sparkles, UsersRound } from 'lucide-react'
 
-export type SpecialistStatus = 'online' | 'connecting' | 'offline'
+export type SpecialistStatus =
+  | 'online'
+  | 'connecting'
+  | 'offline'
+  | 'analyzing'
+  | 'thinking'
+  | 'responding'
+  | 'completed'
 
 export interface CurrentSpecialist {
   name: string
@@ -11,6 +18,7 @@ export interface ChatHeaderProps {
   specialist: CurrentSpecialist
   status?: SpecialistStatus
   onOpenSidebar?: () => void
+  onOpenAgentPanel?: () => void
 }
 
 const statusDetails: Record<
@@ -32,12 +40,33 @@ const statusDetails: Record<
     dotClassName: 'bg-on-surface-variant/50',
     textClassName: 'text-on-surface-variant',
   },
+  analyzing: {
+    label: 'Analyzing',
+    dotClassName: 'bg-violet-400 animate-pulse',
+    textClassName: 'text-violet-300',
+  },
+  thinking: {
+    label: 'Thinking',
+    dotClassName: 'bg-amber-400 animate-pulse',
+    textClassName: 'text-amber-300',
+  },
+  responding: {
+    label: 'Responding',
+    dotClassName: 'bg-sky-400 animate-pulse',
+    textClassName: 'text-sky-300',
+  },
+  completed: {
+    label: 'Completed',
+    dotClassName: 'bg-emerald-400',
+    textClassName: 'text-emerald-300',
+  },
 }
 
 export function ChatHeader({
   specialist,
   status = 'online',
   onOpenSidebar,
+  onOpenAgentPanel,
 }: ChatHeaderProps) {
   const currentStatus = statusDetails[status]
 
@@ -90,6 +119,17 @@ export function ChatHeader({
         />
         <span>{currentStatus.label}</span>
       </div>
+
+      {onOpenAgentPanel ? (
+        <button
+          aria-label="Open live AI specialists"
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary lg:hidden"
+          onClick={onOpenAgentPanel}
+          type="button"
+        >
+          <UsersRound aria-hidden="true" className="size-5" />
+        </button>
+      ) : null}
     </header>
   )
 }
