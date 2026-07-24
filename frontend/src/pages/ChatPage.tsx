@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChatHeader } from '../components/ChatHeader'
 import { AgentPanel } from '../components/AgentPanel'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
@@ -12,7 +13,7 @@ import {
   getConversation,
   getHistory,
   renameConversation,
-  sendMessage,
+  streamMessage,
 } from '../services/chatApi'
 import type { APIError, Agent, Message, Conversation } from '../types/chat'
 
@@ -20,6 +21,31 @@ const defaultAgent: Agent = {
   id: 'web-mentor',
   name: 'Noonu Bro',
   role: 'AI & Web Mentor',
+}
+
+const sidebarSessionKey = 'ai-assistant-sidebar-open'
+const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
+
+function getInitialSidebarState() {
+  if (typeof window === 'undefined') return true
+
+  const storedState = sessionStorage.getItem(sidebarSessionKey)
+  return storedState === null ? true : storedState === 'true'
+}
+
+function getIsDesktopViewport() {
+  return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+}
+
+function getInitialAgentPanelState() {
+  if (typeof window === 'undefined') return true
+
+  const storedState = sessionStorage.getItem(agentPanelSessionKey)
+  return storedState === null ? true : storedState === 'true'
+}
+
+function getIsLargeViewport() {
+  return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
 }
 
 function createId(prefix: string) {
@@ -52,10 +78,21 @@ export function ChatPage() {
     null,
   )
   const [inputValue, setInputValue] = useState('')
+  const [isSidebarOpen, setIsSidebarOpen] = useState(getInitialSidebarState)
+  const [isDesktopViewport, setIsDesktopViewport] = useState(getIsDesktopViewport)
+  const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(
+    getInitialAgentPanelState,
+  )
+  const [isLargeViewport, setIsLargeViewport] = useState(getIsLargeViewport)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [isMobileAgentPanelOpen, setIsMobileAgentPanelOpen] = useState(false)
   const [typingConversationIds, setTypingConversationIds] = useState<string[]>([])
+  const [waitingForFirstChunkIds, setWaitingForFirstChunkIds] = useState<string[]>(
+    [],
+  )
   const inputRef = useRef<ChatInputHandle>(null)
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null)
+  const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
   const {
     agents,
     activeAgent,
@@ -64,6 +101,36 @@ export function ChatPage() {
     startRouting,
     markResponseComplete,
   } = useMockAgentRouting()
+
+  useEffect(() => {
+    sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
+  }, [isSidebarOpen])
+
+  useEffect(() => {
+    sessionStorage.setItem(agentPanelSessionKey, String(isAgentPanelOpen))
+  }, [isAgentPanelOpen])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 768px)')
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsDesktopViewport(event.matches)
+      setIsMobileSidebarOpen(false)
+    }
+
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 1024px)')
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsLargeViewport(event.matches)
+      setIsMobileAgentPanelOpen(false)
+    }
+
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -97,13 +164,23 @@ export function ChatPage() {
     conversations[0]
 
   const historyEntries = useMemo<ChatHistoryEntry[]>(
-    () => conversations.map(({ id, title, group }) => ({ id, title, group })),
+    () =>
+      conversations.map(({ id, title, group, messages }) => ({
+        id,
+        title,
+        group,
+        timestamp: messages.at(-1)?.timestamp,
+      })),
     [conversations],
   )
 
   const isActiveConversationTyping = activeConversation
     ? typingConversationIds.includes(activeConversation.id)
     : false
+  const isWaitingForFirstChunk = activeConversation
+    ? waitingForFirstChunkIds.includes(activeConversation.id)
+    : false
+  const isStreaming = typingConversationIds.length > 0
 
   const updateConversation = (
     conversationId: string,
@@ -121,55 +198,87 @@ export function ChatPage() {
     prompt: string,
     messageToReplaceId?: string,
   ) => {
+    let respondingAgent: Agent | null = null
+    const assistantMessageId = messageToReplaceId ?? createId('assistant')
+    const streamedMessage: Message = {
+      id: assistantMessageId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date().toISOString(),
+      agent: null,
+      streaming: true,
+    }
+
     startRouting(prompt)
     setTypingConversationIds((current) => [...current, conversationId])
+    setWaitingForFirstChunkIds((current) => [...current, conversationId])
+    updateConversation(conversationId, (conversation) => ({
+      ...conversation,
+      messages: messageToReplaceId
+        ? conversation.messages.map((message) =>
+            message.id === messageToReplaceId ? streamedMessage : message,
+          )
+        : [...conversation.messages, streamedMessage],
+    }))
+
     try {
-      const response = await sendMessage(prompt, conversationId)
+      respondingAgent = await streamMessage(prompt, conversationId, {
+        onChunk: (chunk) => {
+          flushSync(() => {
+            setWaitingForFirstChunkIds((current) =>
+              current.filter((id) => id !== conversationId),
+            )
+            updateConversation(conversationId, (conversation) => ({
+              ...conversation,
+              messages: conversation.messages.map((message) =>
+                message.id === assistantMessageId
+                  ? { ...message, content: `${message.content}${chunk}` }
+                  : message,
+              ),
+            }))
+          })
+        },
+      })
+
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        specialist: response.agent,
-        messages: messageToReplaceId
-          ? conversation.messages.map((message) =>
-              message.id === messageToReplaceId ? response.message : message,
-            )
-          : [...conversation.messages, response.message],
+        specialist: respondingAgent ?? conversation.specialist,
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? { ...message, agent: respondingAgent, streaming: false }
+            : message,
+        ),
       }))
     } catch (error: unknown) {
+      const errorMessage = `${friendlyError(error)}\n\nUse the retry button below to try again.`
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        messages: messageToReplaceId
-          ? conversation.messages.map((message) =>
-              message.id === messageToReplaceId
-                ? {
-                    id: messageToReplaceId,
-                    role: 'assistant',
-                    content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
-                    timestamp: new Date().toISOString(),
-                    agent: conversation.specialist,
-                  }
-                : message,
-            )
-          : [
-              ...conversation.messages,
-              {
-                id: createId('error'),
-                role: 'assistant',
-                content: `${friendlyError(error)}\n\nUse the retry button below to try again.`,
-                timestamp: new Date().toISOString(),
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                content: message.content
+                  ? `${message.content}\n\n${errorMessage}`
+                  : errorMessage,
                 agent: conversation.specialist,
-              },
-            ],
+                streaming: false,
+              }
+            : message,
+        ),
       }))
     } finally {
-      markResponseComplete()
+      markResponseComplete(respondingAgent)
       setTypingConversationIds((current) =>
+        current.filter((id) => id !== conversationId),
+      )
+      setWaitingForFirstChunkIds((current) =>
         current.filter((id) => id !== conversationId),
       )
     }
   }
 
   const handleSendMessage = (message: string, files: File[] = []) => {
-    if (!activeConversation || isActiveConversationTyping) return
+    if (!activeConversation || isStreaming) return
 
     const attachmentText = files
       .map((file) => `Attached file: **${file.name}**`)
@@ -221,7 +330,13 @@ export function ChatPage() {
   const handleRenameChat = async (chatId: string, title: string) => {
     try {
       const renamed = await renameConversation(chatId, title)
-      updateConversation(chatId, () => renamed)
+      updateConversation(chatId, (current) => ({
+        ...renamed,
+        messages:
+          current.messages.length > renamed.messages.length
+            ? current.messages
+            : renamed.messages,
+      }))
     } catch {
       // Preserve the server-backed title when rename fails.
     }
@@ -232,14 +347,18 @@ export function ChatPage() {
     setInputValue('')
     try {
       const conversation = await getConversation(chatId)
-      updateConversation(chatId, () => conversation)
+      updateConversation(chatId, (current) =>
+        current.messages.length > conversation.messages.length
+          ? current
+          : conversation,
+      )
     } catch {
       // The already-loaded summary remains available.
     }
   }
 
   const handleRegenerate = (messageId: string) => {
-    if (!activeConversation || isActiveConversationTyping) return
+    if (!activeConversation || isStreaming) return
     const messageIndex = activeConversation.messages.findIndex(
       (message) => message.id === messageId,
     )
@@ -279,7 +398,7 @@ export function ChatPage() {
       }
       composer={
         <ChatInput
-          disabled={isActiveConversationTyping}
+          disabled={isStreaming}
           onChange={setInputValue}
           onSend={handleSendMessage}
           ref={inputRef}
@@ -289,22 +408,49 @@ export function ChatPage() {
       }
       header={
         <ChatHeader
-          onOpenAgentPanel={() => {
-            setIsMobileSidebarOpen(false)
-            setIsMobileAgentPanelOpen(true)
+          agentPanelControls={
+            isLargeViewport
+              ? 'live-ai-specialists'
+              : 'mobile-live-ai-specialists'
+          }
+          agentPanelToggleRef={agentPanelToggleRef}
+          isAgentPanelOpen={
+            isLargeViewport ? isAgentPanelOpen : isMobileAgentPanelOpen
+          }
+          isSidebarOpen={
+            isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen
+          }
+          onToggleAgentPanel={() => {
+            if (isLargeViewport) {
+              setIsAgentPanelOpen((current) => !current)
+            } else {
+              setIsMobileSidebarOpen(false)
+              setIsMobileAgentPanelOpen((current) => !current)
+            }
           }}
-          onOpenSidebar={() => {
-            setIsMobileAgentPanelOpen(false)
-            setIsMobileSidebarOpen(true)
+          onToggleSidebar={() => {
+            if (isDesktopViewport) {
+              setIsSidebarOpen((current) => !current)
+            } else {
+              setIsMobileAgentPanelOpen(false)
+              setIsMobileSidebarOpen((current) => !current)
+            }
           }}
+          sidebarToggleRef={sidebarToggleRef}
           specialist={displayedSpecialist}
           status={headerStatus}
         />
       }
       isMobileAgentPanelOpen={isMobileAgentPanelOpen}
+      isAgentPanelOpen={isAgentPanelOpen}
       isMobileSidebarOpen={isMobileSidebarOpen}
+      isSidebarOpen={isSidebarOpen}
       onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
+      onAgentPanelClose={() => setIsAgentPanelOpen(false)}
       onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
+      onSidebarClose={() => setIsSidebarOpen(false)}
+      sidebarToggleRef={sidebarToggleRef}
+      agentPanelToggleRef={agentPanelToggleRef}
       sidebar={
         <Sidebar
           activeChatId={activeConversation.id}
@@ -319,7 +465,7 @@ export function ChatPage() {
     >
       <MessageList
         conversationId={activeConversation.id}
-        isTyping={isActiveConversationTyping}
+        isTyping={isWaitingForFirstChunk}
         messages={activeConversation.messages}
         onRegenerate={handleRegenerate}
         onSuggestedQuestion={(question) => handleSendMessage(question)}

@@ -11,7 +11,7 @@ import {
 } from 'react'
 
 // Set to true when file attachments are ready to be enabled.
-const FILE_UPLOAD_ENABLED = false
+const FILE_UPLOAD_ENABLED = true
 
 export interface ChatInputHandle {
   focus: () => void
@@ -85,9 +85,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     }
 
     return (
-      <div className="w-full bg-gradient-to-t from-background via-background/95 to-transparent px-4 pb-4 pt-3 md:px-6 md:pb-5">
-        <div className="mx-auto w-full max-w-[800px]">
-          <div className="rounded-[20px] border border-outline-variant/50 bg-surface-container-low/80 p-2 shadow-2xl backdrop-blur-xl transition-colors focus-within:border-primary-container">
+      <div className="w-full bg-background px-4 pb-4 pt-3 md:px-6 md:pb-5">
+        <div className="mx-auto w-full max-w-[920px]">
+          <div className="rounded-[20px] border border-outline-variant bg-surface-container-low p-2 shadow-sm transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
             {files.length > 0 ? (
               <div className="flex flex-wrap gap-2 px-2 pb-2">
                 {files.map((file) => (
@@ -146,7 +146,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               />
               <button
                 aria-label="Send message"
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary-container shadow-lg shadow-primary-container/20 transition-transform enabled:hover:scale-105 enabled:active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary shadow-sm transition-colors enabled:hover:bg-primary/90 enabled:active:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-40"
                 disabled={disabled || (!value.trim() && files.length === 0)}
                 onClick={submitMessage}
                 type="button"
@@ -155,9 +155,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               </button>
             </div>
           </div>
-          <p className="mt-2 text-center text-[10px] uppercase tracking-widest text-on-surface-variant/40">
-            AI can make mistakes. Verify important academic information.
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-on-surface-variant/60">
+            <span>
+              <kbd className="font-sans text-on-surface-variant">Enter</kbd> to send
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              <kbd className="font-sans text-on-surface-variant">Shift + Enter</kbd> for a new line
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>AI can make mistakes.</span>
+          </div>
         </div>
       </div>
     )

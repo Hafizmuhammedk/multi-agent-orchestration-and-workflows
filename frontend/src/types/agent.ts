@@ -7,7 +7,38 @@ export interface LiveAgent extends Agent {
   initial: string
   handles: string[]
   status: AgentStatus
-  accent: 'purple' | 'blue' | 'green'
+}
+
+export const specialistDefinitions: Omit<LiveAgent, 'status'>[] = [
+  {
+    id: 'course-advisor',
+    name: 'Alex',
+    role: 'Course Advisor',
+    initial: 'A',
+    handles: ['Courses', 'Admissions', 'Learning Path', 'Certifications'],
+  },
+  {
+    id: 'financial-manager',
+    name: 'Simon',
+    role: 'Financial Manager',
+    initial: 'S',
+    handles: ['Fees', 'EMI', 'Pricing', 'Scholarships'],
+  },
+  {
+    id: 'web-mentor',
+    name: 'Noonu Bro',
+    role: 'AI & Web Mentor',
+    initial: 'N',
+    handles: ['Programming', 'Debugging', 'React', 'MERN', 'Code Review'],
+  },
+]
+
+export function resolveSpecialist(agent: Agent | string): Agent | undefined {
+  if (typeof agent !== 'string') return agent
+
+  return specialistDefinitions.find(
+    (specialist) => specialist.name.toLowerCase() === agent.trim().toLowerCase(),
+  )
 }
 
 export interface AgentActivity {

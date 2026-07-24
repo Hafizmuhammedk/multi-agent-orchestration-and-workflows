@@ -17,18 +17,16 @@ export function AgentStatus({ status, active }: AgentStatusProps) {
   return (
     <div className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
       <motion.span
-        animate={active && status !== 'completed' ? { opacity: [0.45, 1, 0.45], scale: [1, 1.25, 1] } : undefined}
+        animate={active ? { opacity: [0.7, 1, 0.7] } : undefined}
         aria-hidden="true"
         className={`size-2 rounded-full ${
-          status === 'completed'
-            ? 'bg-emerald-400'
-            : active
-              ? 'bg-primary'
-              : 'bg-outline/50'
+          active ? 'bg-success shadow-sm shadow-success/40' : 'bg-outline/50'
         }`}
-        transition={{ duration: 1.6, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
+        transition={{ duration: 1.8, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
       />
-      <span>{statusLabels[status]}</span>
+      <span className={active ? 'text-success' : undefined}>
+        {active ? 'Active' : statusLabels[status]}
+      </span>
     </div>
   )
 }

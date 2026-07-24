@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '../../types/chat'
 import { MessageBubble, type MessageFeedback } from '../MessageBubble'
 import { SuggestedQuestions } from '../SuggestedQuestions'
-import { TypingIndicator } from '../TypingIndicator'
 
 interface MessageListProps {
   conversationId: string
@@ -30,8 +29,8 @@ export function MessageList({
   }, [conversationId, messages, isTyping])
 
   return (
-    <div className="h-full overflow-y-auto scroll-smooth px-4 py-6 [scrollbar-color:#33343c_transparent] [scrollbar-width:thin] md:px-6">
-      <div className="mx-auto flex min-h-full w-full max-w-[800px] flex-col">
+    <div className="h-full overflow-y-auto scroll-smooth px-4 py-6 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin] md:px-6">
+      <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col">
         {messages.length === 0 && !isTyping ? (
           <SuggestedQuestions onSelect={onSuggestedQuestion} />
         ) : (
@@ -51,13 +50,11 @@ export function MessageList({
                     : undefined
                 }
                 role={message.role}
+                isStreaming={message.streaming}
                 specialistName={message.agent?.name ?? specialistName}
                 timestamp={message.timestamp}
               />
             ))}
-            {isTyping ? (
-              <TypingIndicator specialistName={specialistName} />
-            ) : null}
           </div>
         )}
         <div aria-hidden="true" className="h-px" ref={bottomRef} />

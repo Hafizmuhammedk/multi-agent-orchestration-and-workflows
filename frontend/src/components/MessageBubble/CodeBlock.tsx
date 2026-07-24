@@ -18,7 +18,7 @@ export function CodeBlock({ code, language = 'text' }: CodeBlockProps) {
           text={code}
         />
       </div>
-      <pre className="overflow-x-auto p-4 [scrollbar-color:#33343c_transparent] [scrollbar-width:thin]">
+      <pre className="overflow-x-auto p-4 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin]">
         <code className="font-mono text-[13px] leading-6 text-on-surface">
           {code}
         </code>

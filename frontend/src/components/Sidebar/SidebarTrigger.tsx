@@ -1,18 +1,32 @@
-import { PanelLeftOpen } from 'lucide-react'
+import { Menu } from 'lucide-react'
+import type { Ref } from 'react'
 
 interface SidebarTriggerProps {
+  buttonRef?: Ref<HTMLButtonElement>
+  className?: string
+  controls: string
+  isOpen: boolean
   onClick: () => void
 }
 
-export function SidebarTrigger({ onClick }: SidebarTriggerProps) {
+export function SidebarTrigger({
+  buttonRef,
+  className = '',
+  controls,
+  isOpen,
+  onClick,
+}: SidebarTriggerProps) {
   return (
     <button
-      aria-label="Open navigation"
-      className="fixed left-3 top-3 z-30 flex size-10 items-center justify-center rounded-xl border border-outline-variant bg-surface-container-low text-primary shadow-lg transition-colors hover:bg-surface-container-high md:hidden"
+      aria-controls={controls}
+      aria-expanded={isOpen}
+      aria-label={isOpen ? 'Collapse navigation' : 'Expand navigation'}
+      className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary ${className}`}
       onClick={onClick}
+      ref={buttonRef}
       type="button"
     >
-      <PanelLeftOpen aria-hidden="true" className="size-5" />
+      <Menu aria-hidden="true" className="size-5" />
     </button>
   )
 }

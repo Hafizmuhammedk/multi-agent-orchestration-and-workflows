@@ -46,7 +46,7 @@ export function AgentPanel({
           ) : null}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 [scrollbar-color:#33343c_transparent] [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin]">
           {phase === 'analyzing' ? (
             <div className="mb-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary-container/10 px-3 py-2 text-xs text-primary">
               <span className="size-1.5 animate-pulse rounded-full bg-primary" />

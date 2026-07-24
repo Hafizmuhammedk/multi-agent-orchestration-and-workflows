@@ -3,6 +3,8 @@ import { ChatHistoryItem } from './ChatHistoryItem'
 
 interface ChatHistoryProps {
   chats: ChatHistoryEntry[]
+  favoriteChatIds: Set<string>
+  pinnedChatIds: Set<string>
   activeChatId: string | null
   renamingChatId: string | null
   renameValue: string
@@ -12,6 +14,8 @@ interface ChatHistoryProps {
   onChatRenameSave: () => void
   onChatRenameStart: (chat: ChatHistoryEntry) => void
   onChatSelect: (chatId: string) => void
+  onFavoriteToggle: (chatId: string) => void
+  onPinToggle: (chatId: string) => void
 }
 
 const historyGroups: ChatHistoryEntry['group'][] = [
@@ -21,6 +25,8 @@ const historyGroups: ChatHistoryEntry['group'][] = [
 
 export function ChatHistory({
   chats,
+  favoriteChatIds,
+  pinnedChatIds,
   activeChatId,
   renamingChatId,
   renameValue,
@@ -30,6 +36,8 @@ export function ChatHistory({
   onChatRenameSave,
   onChatRenameStart,
   onChatSelect,
+  onFavoriteToggle,
+  onPinToggle,
 }: ChatHistoryProps) {
   if (chats.length === 0) {
     return (
@@ -61,6 +69,8 @@ export function ChatHistory({
                 <ChatHistoryItem
                   chat={chat}
                   isActive={chat.id === activeChatId}
+                  isFavorite={favoriteChatIds.has(chat.id)}
+                  isPinned={pinnedChatIds.has(chat.id)}
                   isRenaming={chat.id === renamingChatId}
                   key={chat.id}
                   onDelete={() => onChatDelete(chat.id)}
@@ -69,6 +79,8 @@ export function ChatHistory({
                   onRenameSave={onChatRenameSave}
                   onRenameStart={() => onChatRenameStart(chat)}
                   onSelect={() => onChatSelect(chat.id)}
+                  onFavoriteToggle={() => onFavoriteToggle(chat.id)}
+                  onPinToggle={() => onPinToggle(chat.id)}
                   renameValue={renameValue}
                 />
               ))}

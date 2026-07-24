@@ -6,6 +6,21 @@ interface ActivityTimelineProps {
   activities: AgentActivity[]
 }
 
+function formatRelativeTime(timestamp: string) {
+  const elapsedSeconds = Math.max(
+    0,
+    Math.round((Date.now() - new Date(timestamp).getTime()) / 1000),
+  )
+
+  if (elapsedSeconds < 60) return 'Just now'
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60)
+  if (elapsedMinutes < 60) return `${elapsedMinutes} min ago`
+  const elapsedHours = Math.floor(elapsedMinutes / 60)
+  if (elapsedHours < 24) return `${elapsedHours} hr ago`
+  if (elapsedHours < 48) return 'Yesterday'
+  return `${Math.floor(elapsedHours / 24)} days ago`
+}
+
 export function ActivityTimeline({ activities }: ActivityTimelineProps) {
   return (
     <section className="mt-6 border-t border-outline-variant/35 pt-5">
@@ -18,30 +33,32 @@ export function ActivityTimeline({ activities }: ActivityTimelineProps) {
 
       {activities.length === 0 ? (
         <p className="rounded-xl border border-dashed border-outline-variant/35 px-3 py-4 text-center text-xs text-on-surface-variant/50">
-          Activity will appear when you send a message.
+          Recent specialist responses will appear here.
         </p>
       ) : (
         <ol className="space-y-1">
           <AnimatePresence initial={false} mode="popLayout">
-            {activities.map((activity, index) => (
+            {[...activities].reverse().map((activity, index) => (
               <motion.li
                 animate={{ opacity: 1, y: 0 }}
-                className="grid grid-cols-[58px_10px_1fr] items-center gap-2 py-1.5 text-[11px]"
+                className="grid grid-cols-[1fr_auto] items-center gap-3 py-2 text-[11px]"
                 exit={{ opacity: 0, height: 0 }}
                 initial={{ opacity: 0, y: 6 }}
                 key={activity.id}
                 layout
               >
-                <time className="font-mono text-[10px] text-on-surface-variant/45">
-                  {activity.timestamp}
+                <span className="flex items-center gap-2 text-on-surface-variant/80">
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 rounded-full ${
+                      index === 0 ? 'bg-success' : 'bg-outline/40'
+                    }`}
+                  />
+                  {activity.message}
+                </span>
+                <time className="text-[10px] text-on-surface-variant/50">
+                  {formatRelativeTime(activity.timestamp)}
                 </time>
-                <span
-                  aria-hidden="true"
-                  className={`size-1.5 rounded-full ${
-                    index === activities.length - 1 ? 'bg-primary' : 'bg-outline/40'
-                  }`}
-                />
-                <span className="text-on-surface-variant/80">{activity.message}</span>
               </motion.li>
             ))}
           </AnimatePresence>

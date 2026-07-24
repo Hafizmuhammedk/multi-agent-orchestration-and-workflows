@@ -16,19 +16,12 @@ export function UsageCard({ used, limit }: UsageCardProps) {
           {used}/{limit}
         </span>
       </div>
-      <div
+      <progress
         aria-label={`${percentage}% of messages used`}
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={percentage}
-        className="h-1.5 overflow-hidden rounded-full bg-surface-container-highest"
-        role="progressbar"
-      >
-        <div
-          className="h-full rounded-full bg-primary"
-          style={{ width: `${percentage}%` }}
-        />
-      </div>
+        className="block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-surface-container-highest [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-container-highest [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary"
+        max={100}
+        value={percentage}
+      />
       <p className="mt-2 text-[10px] text-on-surface-variant">
         Messages used this month
       </p>

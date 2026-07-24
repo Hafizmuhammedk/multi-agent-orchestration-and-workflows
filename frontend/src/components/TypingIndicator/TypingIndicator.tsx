@@ -13,8 +13,8 @@ export function TypingIndicator({ specialistName }: TypingIndicatorProps) {
           {specialistName}
         </span>
       </div>
-      <div className="flex items-center gap-3 rounded-2xl rounded-tl-sm border border-outline-variant/30 border-l-[3px] border-l-primary-container bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant shadow-xl">
-        <span>AI is thinking...</span>
+      <div className="flex items-center gap-3 rounded-2xl rounded-tl-sm border border-outline-variant bg-surface-container px-4 py-3 text-sm text-on-surface-variant shadow-sm">
+        <span>{specialistName} is thinking...</span>
         <span className="flex gap-1" aria-hidden="true">
           <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s]" />
           <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s]" />

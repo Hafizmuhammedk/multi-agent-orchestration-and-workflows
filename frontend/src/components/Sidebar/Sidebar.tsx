@@ -1,9 +1,20 @@
 import { Plus, Settings, Sparkles, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { ChatHistory } from './ChatHistory'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
 import { UsageCard } from './UsageCard'
+
+const pinnedChatsSessionKey = 'ai-assistant-pinned-chats'
+const favoriteChatsSessionKey = 'ai-assistant-favorite-chats'
+
+function getStoredChatIds(key: string) {
+  try {
+    return new Set<string>(JSON.parse(sessionStorage.getItem(key) ?? '[]'))
+  } catch {
+    return new Set<string>()
+  }
+}
 
 interface SidebarProps {
   activeChatId: string | null
@@ -27,18 +38,42 @@ export function Sidebar({
   const [searchValue, setSearchValue] = useState('')
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [pinnedChatIds, setPinnedChatIds] = useState(() =>
+    getStoredChatIds(pinnedChatsSessionKey),
+  )
+  const [favoriteChatIds, setFavoriteChatIds] = useState(() =>
+    getStoredChatIds(favoriteChatsSessionKey),
+  )
 
   const visibleChats = useMemo(() => {
     const normalizedSearch = searchValue.trim().toLocaleLowerCase()
 
-    if (!normalizedSearch) {
-      return chats
-    }
+    const matchingChats = normalizedSearch
+      ? chats.filter((chat) =>
+          chat.title.toLocaleLowerCase().includes(normalizedSearch),
+        )
+      : chats
 
-    return chats.filter((chat) =>
-      chat.title.toLocaleLowerCase().includes(normalizedSearch),
+    return [...matchingChats].sort(
+      (first, second) =>
+        Number(pinnedChatIds.has(second.id)) -
+        Number(pinnedChatIds.has(first.id)),
     )
-  }, [chats, searchValue])
+  }, [chats, pinnedChatIds, searchValue])
+
+  const toggleStoredChatId = (
+    chatId: string,
+    key: string,
+    setIds: Dispatch<SetStateAction<Set<string>>>,
+  ) => {
+    setIds((current) => {
+      const next = new Set(current)
+      if (next.has(chatId)) next.delete(chatId)
+      else next.add(chatId)
+      sessionStorage.setItem(key, JSON.stringify([...next]))
+      return next
+    })
+  }
 
   const handleNewChat = () => {
     setSearchValue('')
@@ -111,10 +146,11 @@ export function Sidebar({
 
       <SidebarSearch onChange={setSearchValue} value={searchValue} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-color:#33343c_transparent] [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin]">
         <ChatHistory
           activeChatId={activeChatId}
           chats={visibleChats}
+          favoriteChatIds={favoriteChatIds}
           onChatDelete={handleChatDelete}
           onChatRenameCancel={() => {
             setRenamingChatId(null)
@@ -124,6 +160,17 @@ export function Sidebar({
           onChatRenameSave={handleChatRenameSave}
           onChatRenameStart={handleChatRenameStart}
           onChatSelect={handleChatSelect}
+          onFavoriteToggle={(chatId) =>
+            toggleStoredChatId(
+              chatId,
+              favoriteChatsSessionKey,
+              setFavoriteChatIds,
+            )
+          }
+          onPinToggle={(chatId) =>
+            toggleStoredChatId(chatId, pinnedChatsSessionKey, setPinnedChatIds)
+          }
+          pinnedChatIds={pinnedChatIds}
           renameValue={renameValue}
           renamingChatId={renamingChatId}
         />

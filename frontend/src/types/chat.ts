@@ -15,6 +15,7 @@ export interface Message {
   content: string
   timestamp: string
   agent?: Agent | null
+  streaming?: boolean
 }
 
 export type ChatMessage = Message

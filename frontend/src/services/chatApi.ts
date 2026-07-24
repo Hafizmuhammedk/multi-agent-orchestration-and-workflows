@@ -1,6 +1,53 @@
 import axios from 'axios'
 import api from './axios'
-import type { APIError, ChatResponse, Conversation } from '../types/chat'
+import { resolveSpecialist } from '../types/agent'
+import type { APIError, Agent, ChatResponse, Conversation, Message } from '../types/chat'
+
+interface RawChatResponse {
+  response?: string
+  reply?: string
+  session_id?: string
+  agent: Agent | string
+  message?: Message
+}
+
+interface StreamEvent {
+  chunk?: string
+  agent?: Agent | string | null
+  done?: boolean
+  error?: string
+}
+
+interface StreamHandlers {
+  onChunk: (chunk: string) => void
+}
+
+function normalizeChatResponse(
+  data: RawChatResponse,
+  conversationId: string,
+): ChatResponse {
+  const agent = resolveSpecialist(data.agent)
+
+  if (!agent) {
+    throw new Error(`Unknown specialist: ${String(data.agent)}`)
+  }
+
+  const response = data.response ?? data.reply ?? ''
+  const sessionId = data.session_id ?? conversationId
+
+  return {
+    response,
+    session_id: sessionId,
+    agent,
+    message: data.message ?? {
+      id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      role: 'assistant',
+      content: response,
+      timestamp: new Date().toISOString(),
+      agent,
+    },
+  }
+}
 
 function toAPIError(error: unknown): APIError {
   if (axios.isAxiosError<{ detail?: string }>(error)) {
@@ -32,12 +79,115 @@ export function sendMessage(
   conversationId: string,
 ): Promise<ChatResponse> {
   return request(async () => {
-    const response = await api.post<ChatResponse>('/chat', {
+    const response = await api.post<RawChatResponse>('/chat', {
       message,
       session_id: conversationId,
     })
-    return response.data
+    return normalizeChatResponse(response.data, conversationId)
   })
+}
+
+export async function streamMessage(
+  message: string,
+  conversationId: string,
+  { onChunk }: StreamHandlers,
+): Promise<Agent> {
+  try {
+    const baseURL = api.defaults.baseURL ?? ''
+    const response = await fetch(`${baseURL}/chat/stream`, {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message, session_id: conversationId }),
+    })
+
+    if (!response.ok) {
+      const errorBody = (await response.json().catch(() => null)) as
+        | { detail?: string }
+        | null
+      throw {
+        message:
+          errorBody?.detail ??
+          'The assistant could not start streaming. Please try again.',
+        status: response.status,
+        retryable: response.status >= 500,
+      } satisfies APIError
+    }
+
+    if (!response.body) {
+      throw {
+        message: 'Streaming is not available in this browser. Please try again.',
+        retryable: true,
+      } satisfies APIError
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let respondingAgent: Agent | undefined
+
+    const processEvent = (rawEvent: string) => {
+      const data = rawEvent
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n')
+
+      if (!data) return
+
+      const event = JSON.parse(data) as StreamEvent
+      if (event.error) {
+        throw {
+          message: 'The response stream was interrupted. Please retry.',
+          retryable: true,
+        } satisfies APIError
+      }
+
+      if (event.chunk) onChunk(event.chunk)
+      if (event.agent) respondingAgent = resolveSpecialist(event.agent)
+    }
+
+    while (true) {
+      const { value, done } = await reader.read()
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n')
+
+      let eventBoundary = buffer.indexOf('\n\n')
+      while (eventBoundary >= 0) {
+        processEvent(buffer.slice(0, eventBoundary))
+        buffer = buffer.slice(eventBoundary + 2)
+        eventBoundary = buffer.indexOf('\n\n')
+      }
+
+      if (done) break
+    }
+
+    if (buffer.trim()) processEvent(buffer)
+
+    if (!respondingAgent) {
+      throw {
+        message: 'The response ended before the specialist was identified. Please retry.',
+        retryable: true,
+      } satisfies APIError
+    }
+
+    return respondingAgent
+  } catch (error: unknown) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'message' in error &&
+      'retryable' in error
+    ) {
+      throw error
+    }
+
+    throw {
+      message: 'The response stream disconnected. Please try again.',
+      retryable: true,
+    } satisfies APIError
+  }
 }
 
 export function createConversation(
