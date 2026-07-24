@@ -1,14 +1,7 @@
 import axios from 'axios'
 import api from './axios'
 import { resolveSpecialist } from '../types/agent'
-import type {
-  APIError,
-  Agent,
-  Attachment,
-  ChatResponse,
-  Conversation,
-  Message,
-} from '../types/chat'
+import type { APIError, Agent, ChatResponse, Conversation, Message } from '../types/chat'
 
 interface RawChatResponse {
   response?: string
@@ -27,10 +20,6 @@ interface StreamEvent {
 
 interface StreamHandlers {
   onChunk: (chunk: string) => void
-}
-
-interface UploadResponse {
-  attachments: Attachment[]
 }
 
 function normalizeChatResponse(
@@ -95,29 +84,6 @@ export function sendMessage(
       session_id: conversationId,
     })
     return normalizeChatResponse(response.data, conversationId)
-  })
-}
-
-export function uploadMedia(
-  files: File[],
-  conversationId: string,
-): Promise<Attachment[]> {
-  return request(async () => {
-    const body = new FormData()
-    body.append('conversation_id', conversationId)
-    files.forEach((file) => body.append('files', file))
-
-    const response = await api.post<UploadResponse>('/uploads', body, {
-      headers: { 'Content-Type': undefined },
-    })
-    const baseURL = api.defaults.baseURL ?? ''
-
-    return response.data.attachments.map((attachment) => ({
-      ...attachment,
-      url: attachment.url.startsWith('http')
-        ? attachment.url
-        : `${baseURL}${attachment.url}`,
-    }))
   })
 }
 

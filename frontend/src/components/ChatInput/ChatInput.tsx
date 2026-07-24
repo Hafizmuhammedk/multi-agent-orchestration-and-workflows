@@ -1,4 +1,4 @@
-import { ArrowUp, LoaderCircle, Paperclip, X } from 'lucide-react'
+import { ArrowUp, Paperclip, X } from 'lucide-react'
 import {
   forwardRef,
   useEffect,
@@ -20,29 +20,20 @@ export interface ChatInputHandle {
 export interface ChatInputProps {
   value: string
   disabled?: boolean
-  error?: string | null
-  uploading?: boolean
   resetKey?: string
   onChange: (value: string) => void
-  onSend: (message: string, files: File[]) => Promise<boolean | void> | boolean | void
+  onSend: (message: string, files: File[]) => void
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput(
-    {
-      value,
-      disabled = false,
-      error,
-      uploading = false,
-      resetKey,
-      onChange,
-      onSend,
-    },
+    { value, disabled = false, resetKey, onChange, onSend },
     forwardedRef,
   ) {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [files, setFiles] = useState<File[]>([])
+    const [fileError, setFileError] = useState<string | null>(null)
 
     useImperativeHandle(
       forwardedRef,
@@ -52,7 +43,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       [],
     )
 
-    useEffect(() => setFiles([]), [resetKey])
+    useEffect(() => {
+      setFiles([])
+      setFileError(null)
+    }, [resetKey])
 
     useLayoutEffect(() => {
       const textarea = textareaRef.current
@@ -65,15 +59,13 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`
     }, [value])
 
-    const submitMessage = async () => {
+    const submitMessage = () => {
       const message = value.trim()
 
       if (disabled || (!message && files.length === 0)) {
         return
       }
-      const sent = await onSend(message, files)
-      if (sent === false) return
-
+      onSend(message, files)
       setFiles([])
 
       if (fileInputRef.current) {
@@ -88,14 +80,24 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         !event.nativeEvent.isComposing
       ) {
         event.preventDefault()
-        void submitMessage()
+        submitMessage()
       }
     }
 
     const handleFilesSelected = (event: ChangeEvent<HTMLInputElement>) => {
-      const selectedFiles = Array.from(event.target.files ?? [])
+      const incomingFiles = Array.from(event.target.files ?? [])
+      const oversizedFile = incomingFiles.find((file) => file.size > MAX_FILE_SIZE)
+      const selectedFiles = incomingFiles
         .filter((file) => file.size <= MAX_FILE_SIZE)
         .slice(0, MAX_FILES)
+
+      setFileError(
+        oversizedFile
+          ? `${oversizedFile.name} exceeds the 10 MB limit.`
+          : incomingFiles.length > MAX_FILES
+            ? `You can attach up to ${MAX_FILES} files at a time.`
+            : null,
+      )
       setFiles(selectedFiles)
     }
 
@@ -162,20 +164,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 aria-label="Send message"
                 className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary shadow-sm transition-colors enabled:hover:bg-primary/90 enabled:active:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-40"
                 disabled={disabled || (!value.trim() && files.length === 0)}
-                onClick={() => void submitMessage()}
+                onClick={submitMessage}
                 type="button"
               >
-                {uploading ? (
-                  <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
-                ) : (
-                  <ArrowUp aria-hidden="true" className="size-5" />
-                )}
+                <ArrowUp aria-hidden="true" className="size-5" />
               </button>
             </div>
           </div>
-          {error ? (
+          {fileError ? (
             <p className="mt-2 px-2 text-xs text-danger" role="alert">
-              {error}
+              {fileError}
             </p>
           ) : null}
           <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-on-surface-variant/60">

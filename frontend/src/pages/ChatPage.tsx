@@ -14,9 +14,8 @@ import {
   getHistory,
   renameConversation,
   streamMessage,
-  uploadMedia,
 } from '../services/chatApi'
-import type { APIError, Agent, Attachment, Message, Conversation } from '../types/chat'
+import type { APIError, Agent, Message, Conversation } from '../types/chat'
 
 const defaultAgent: Agent = {
   id: 'web-mentor',
@@ -73,24 +72,12 @@ function friendlyError(error: unknown): string {
   return apiError.message || 'The assistant is unavailable. Please try again.'
 }
 
-function createAttachmentPrompt(message: string, attachments: Attachment[]) {
-  const attachmentSummary = attachments
-    .map((attachment) => `- ${attachment.name} (${attachment.contentType})`)
-    .join('\n')
-
-  return [message, attachmentSummary && `Uploaded media:\n${attachmentSummary}`]
-    .filter(Boolean)
-    .join('\n\n')
-}
-
 export function ChatPage() {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   )
   const [inputValue, setInputValue] = useState('')
-  const [isUploading, setIsUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(getInitialSidebarState)
   const [isDesktopViewport, setIsDesktopViewport] = useState(getIsDesktopViewport)
   const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(
@@ -290,30 +277,17 @@ export function ChatPage() {
     }
   }
 
-  const handleSendMessage = async (message: string, files: File[] = []) => {
-    if (!activeConversation || isStreaming || isUploading) return false
+  const handleSendMessage = (message: string, files: File[] = []) => {
+    if (!activeConversation || isStreaming) return
 
-    setUploadError(null)
-    setIsUploading(files.length > 0)
-    let attachments: Attachment[] = []
-
-    try {
-      attachments = files.length
-        ? await uploadMedia(files, activeConversation.id)
-        : []
-    } catch (error: unknown) {
-      setUploadError(friendlyError(error))
-      setIsUploading(false)
-      return false
-    }
-
-    const content = message || (attachments.length === 1 ? 'Shared a file' : 'Shared files')
-    const prompt = createAttachmentPrompt(message, attachments)
+    const attachmentText = files
+      .map((file) => `Attached file: **${file.name}**`)
+      .join('\n')
+    const content = [message, attachmentText].filter(Boolean).join('\n\n')
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
       content,
-      attachments,
       timestamp: new Date().toISOString(),
     }
 
@@ -326,9 +300,7 @@ export function ChatPage() {
       messages: [...conversation.messages, userMessage],
     }))
     setInputValue('')
-    setIsUploading(false)
-    void requestAssistant(activeConversation.id, prompt)
-    return true
+    void requestAssistant(activeConversation.id, content)
   }
 
   const handleNewChat = async () => {
@@ -397,10 +369,7 @@ export function ChatPage() {
     if (previousUserMessage) {
       void requestAssistant(
         activeConversation.id,
-        createAttachmentPrompt(
-          previousUserMessage.content,
-          previousUserMessage.attachments ?? [],
-        ),
+        previousUserMessage.content,
         messageId,
       )
     }
@@ -429,13 +398,11 @@ export function ChatPage() {
       }
       composer={
         <ChatInput
-          disabled={isStreaming || isUploading}
-          error={uploadError}
+          disabled={isStreaming}
           onChange={setInputValue}
           onSend={handleSendMessage}
           ref={inputRef}
           resetKey={activeConversation.id}
-          uploading={isUploading}
           value={inputValue}
         />
       }
