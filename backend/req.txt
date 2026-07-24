@@ -9,4 +9,13 @@ uvicorn
 google-api-python-client
 google-auth-httplib2
 google-auth-oauthlib
-pyairtable
+
+# RAG
+pinecone
+langchain
+langchain-community
+langchain-pinecone
+pypdf
+python-dotenv
+tiktoken
+langchain-google-genai

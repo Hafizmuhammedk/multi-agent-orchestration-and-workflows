@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class Agent(BaseModel):
     id: Literal["course-advisor", "financial-manager", "web-mentor"]
-    name: Literal["Alex", "Simon", "Noonu Bro"]
+    name: Literal["Alex", "Simon", "Ethan"]
     role: str
 
 

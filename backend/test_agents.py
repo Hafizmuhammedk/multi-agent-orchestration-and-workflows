@@ -27,7 +27,7 @@ print("Test 2 (fees) -> agent=" + agent)
 print("  " + resp)
 print()
 
-# Test 3: learning -> Noonu Bro
+# Test 3: learning -> Ethan
 d = post('explain what is machine learning', 's3')
 agent = d.get('agent', 'N/A')
 resp = d.get('response', '')[:100].encode('ascii', errors='replace').decode()

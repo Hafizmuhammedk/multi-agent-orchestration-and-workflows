@@ -7,7 +7,7 @@ Entry point for the terminal-based multi-agent chat system.
 Architecture:
     Team Leader (router) -> Simon   (Financial Manager - fees)
                            -> Alex    (Course Advisor - courses, admissions)
-                           -> Noonu   (AI & Web Mentor - teaching, code review)
+                           -> Ethan   (AI & Web Mentor - teaching, code review)
 
 The orchestrator:
     1. Builds the three specialist agents.
@@ -83,7 +83,7 @@ async def create_team() -> Team:
         exponential_backoff=True,
     )
 
-    logger.info("Agent team assembled - members: Simon, Alex, Noonu Bro")
+    logger.info("Agent team assembled - members: Simon, Alex, Ethan")
     return team
 
 

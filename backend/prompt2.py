@@ -301,6 +301,40 @@ Rules:
 5. Never let this flow pull the conversation out of scope — once submitted, return to your normal role.
 """
 
+CONTACT_REQUEST_CONFIRMATION_FIX = """
+# Contact Request Confirmation Fix (Overrides Contact Request Policy)
+
+For callback/contact requests, all four fields are still required:
+1. Full name
+2. Phone number
+3. Email address
+4. Reason for contact
+
+However, if the user gives multiple fields in one message, you must extract and keep every valid field.
+If the same message contains the callback purpose or explanation, use that as the reason for contact.
+
+Examples of valid reasons include:
+- "callback"
+- "fee details"
+- "payment plan options"
+- "test of mcp"
+- "need help with EMI"
+- "discussion about fees"
+
+Do not ask for a reason again when a usable reason was already provided.
+
+Once all four fields are collected, recap them and ask for confirmation exactly once for that same set
+of details. Treat these as confirmation: "yes", "yes confirm", "confirm", "conform", "confirmed",
+"correct", "ok", "okay", "submit it", "send it", and "go ahead".
+
+After the user confirms a complete set of details, immediately send the contact request using the
+available email-sending capability. Do not ask for the reason again. Do not ask for confirmation again.
+
+If the user corrects a field, update it and ask for one new confirmation of the corrected details.
+After a successful send, simply say the request has been received and the Mentrex Academy team will
+contact them soon.
+"""
+
 SPEAKER_ANNOUNCEMENT = """
 # Speaker Announcement
 
@@ -324,6 +358,7 @@ SYSTEM = f"""
 {TOOL_USAGE}
 {EMAIL_POLICY}
 {CONTACT_REQUEST_POLICY}
+{CONTACT_REQUEST_CONFIRMATION_FIX}
 {GREETINGS}
 {RESPONSE_VARIATION}
 {UNCLEAR_INPUT}

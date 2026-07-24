@@ -1,5 +1,5 @@
 """
-mentor_tool.py - Teaching Knowledge Tool for Noonu Bro
+mentor_tool.py - Teaching Knowledge Tool for Ethan
 =======================================================
 
 Reads mentor skill files and exposes them as callable tool functions.
@@ -34,7 +34,7 @@ def _read_skill(folder: str) -> str:
 
 def get_ai_data_science_topics(query: str = "") -> str:
     """Return the list of AI, Data Science, Machine Learning, and Deep Learning
-    topics that Noonu Bro can teach.
+    topics that Ethan can teach.
 
     Call this when asked what AI or Data Science topics you can help with,
     or when you need to check if a topic is in your knowledge area.
@@ -46,7 +46,7 @@ def get_ai_data_science_topics(query: str = "") -> str:
 
 
 def get_ai_machine_learning_topics(query: str = "") -> str:
-    """Return the list of AI and Machine Learning topics Noonu Bro can teach.
+    """Return the list of AI and Machine Learning topics Ethan can teach.
 
     Call this when asked about ML algorithms, deep learning, neural networks,
     or any machine learning topic.
@@ -58,7 +58,7 @@ def get_ai_machine_learning_topics(query: str = "") -> str:
 
 
 def get_web_development_topics(query: str = "") -> str:
-    """Return the list of Web Development topics Noonu Bro can teach.
+    """Return the list of Web Development topics Ethan can teach.
 
     Call this when asked about frontend, backend, React, Next.js, FastAPI,
     databases, APIs, or any web development topic.
