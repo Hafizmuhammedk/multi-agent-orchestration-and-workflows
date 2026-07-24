@@ -1,8 +1,8 @@
 """
-agent3.py - Noonu Bro (AI & Web Mentor) Agent
+agent3.py - Ethan (AI & Web Mentor) Agent
 ==============================================
 
-Creates the "Noonu Bro" mentor agent for the Mentrex Academy
+Creates the "Ethan" mentor agent for the Mentrex Academy
 multi-agent system.
 
 Responsibilities:
@@ -11,7 +11,7 @@ Responsibilities:
     - Project guidance & interview preparation
     - Learning roadmaps
 
-Noonu Bro answers from his own training knowledge — no external tools
+Ethan answers from his own training knowledge — no external tools
 needed. He is a professional teacher who can explain any topic in his
 domain without needing to look it up.
 """
@@ -33,16 +33,16 @@ load_dotenv()
 
 
 def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
-    """Create and return the Noonu Bro (Mentor) agent.
+    """Create and return the Ethan (Mentor) agent.
 
     Args:
         session_id: The session identifier for conversation history.
 
     Returns:
-        Agent: The configured Noonu Bro mentor agent.
+        Agent: The configured Ethan mentor agent.
     """
     logger.info(
-        "Creating Noonu Bro (Mentor) agent - model=%s, session_id=%s",
+        "Creating Ethan (Mentor) agent - model=%s, session_id=%s",
         os.getenv("model"),
         session_id,
     )
@@ -51,16 +51,16 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
     db = SqliteDb(db_file=db_path)
 
     mentor_agent = Agent(
-        name="Noonu Bro",
+        name="Ethan",
         model=Groq(
             id=os.getenv("model"),
             api_key=os.getenv("GROQ_API_KEY"),
         ),
         instructions=SYSTEM,
-        # No tools needed — Noonu Bro answers from his own training knowledge
+        # No tools needed — Ethan answers from his own training knowledge
         db=db,
         session_id=session_id,
         add_history_to_context=True,
     )
-    logger.info("Noonu Bro agent created successfully")
+    logger.info("Ethan agent created successfully")
     return mentor_agent

@@ -1,5 +1,6 @@
 """Small SQLite repository for frontend conversation history."""
 
+import json
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -10,9 +11,16 @@ from chat_schemas import Agent, Conversation, Message
 
 DEFAULT_AGENT = Agent(
     id="web-mentor",
-    name="Noonu Bro",
+    name="Ethan",
     role="AI & Web Mentor",
 )
+
+
+def _load_agent(agent_json: str) -> Agent:
+    data = json.loads(agent_json)
+    if data.get("id") == "web-mentor":
+        data["name"] = "Ethan"
+    return Agent.model_validate(data)
 
 
 class ConversationStore:
@@ -82,7 +90,7 @@ class ConversationStore:
                 role=item["role"],
                 content=item["content"],
                 timestamp=item["created_at"],
-                agent=Agent.model_validate_json(item["agent_json"])
+                agent=_load_agent(item["agent_json"])
                 if item["agent_json"]
                 else None,
             )
@@ -92,7 +100,7 @@ class ConversationStore:
             id=row["id"],
             title=row["title"],
             group=group,
-            specialist=Agent.model_validate_json(row["agent_json"]),
+            specialist=_load_agent(row["agent_json"]),
             messages=messages,
         )
 

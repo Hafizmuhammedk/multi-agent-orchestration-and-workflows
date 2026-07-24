@@ -18,9 +18,9 @@ logger = get_logger(__name__)
 AGENTS_BY_NAME = {
     "Alex": Agent(id="course-advisor", name="Alex", role="Course Advisor"),
     "Simon": Agent(id="financial-manager", name="Simon", role="Financial Manager"),
-    "Noonu Bro": Agent(id="web-mentor", name="Noonu Bro", role="AI & Web Mentor"),
+    "Ethan": Agent(id="web-mentor", name="Ethan", role="AI & Web Mentor"),
 }
-DEFAULT_AGENT = AGENTS_BY_NAME["Noonu Bro"]
+DEFAULT_AGENT = AGENTS_BY_NAME["Ethan"]
 
 
 def _get_agent_from_event(event) -> str:
