@@ -23,16 +23,32 @@ function formatRelativeTime(timestamp: string) {
 
 export function ActivityTimeline({ activities }: ActivityTimelineProps) {
   return (
-    <section className="mt-6 border-t border-outline-variant/35 pt-5">
+    <section
+      className="mt-6 pt-5"
+      style={{ borderTop: '1px solid var(--border-default)' }}
+    >
       <div className="mb-3 flex items-center gap-2">
-        <Activity aria-hidden="true" className="size-3.5 text-primary" />
-        <h3 className="font-heading text-xs font-bold uppercase tracking-[0.14em] text-on-surface-variant">
+        <Activity
+          aria-hidden="true"
+          className="size-3.5"
+          style={{ color: 'var(--gold-main)' }}
+        />
+        <h3
+          className="font-heading text-xs font-bold uppercase tracking-[0.14em]"
+          style={{ color: 'var(--text-muted)' }}
+        >
           Live activity
         </h3>
       </div>
 
       {activities.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-outline-variant/35 px-3 py-4 text-center text-xs text-on-surface-variant/50">
+        <p
+          className="rounded-xl px-3 py-4 text-center text-xs"
+          style={{
+            border: '1px dashed var(--border-subtle)',
+            color: 'var(--text-muted)',
+          }}
+        >
           Recent specialist responses will appear here.
         </p>
       ) : (
@@ -47,16 +63,28 @@ export function ActivityTimeline({ activities }: ActivityTimelineProps) {
                 key={activity.id}
                 layout
               >
-                <span className="flex items-center gap-2 text-on-surface-variant/80">
+                <span
+                  className="flex items-center gap-2"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   <span
                     aria-hidden="true"
-                    className={`size-1.5 rounded-full ${
-                      index === 0 ? 'bg-success' : 'bg-outline/40'
-                    }`}
+                    className={index === 0 ? 'blink-green' : ''}
+                    style={{
+                      display: 'inline-block',
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: index === 0 ? 'var(--green-bright)' : 'var(--text-muted)',
+                      flexShrink: 0,
+                    }}
                   />
                   {activity.message}
                 </span>
-                <time className="text-[10px] text-on-surface-variant/50">
+                <time
+                  className="text-[10px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   {formatRelativeTime(activity.timestamp)}
                 </time>
               </motion.li>

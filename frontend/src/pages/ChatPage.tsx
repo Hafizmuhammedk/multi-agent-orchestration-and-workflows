@@ -14,8 +14,15 @@ import {
   getHistory,
   renameConversation,
   streamMessage,
+  uploadRagFile,
 } from '../services/chatApi'
-import type { APIError, Agent, Message, Conversation } from '../types/chat'
+import type {
+  APIError,
+  Agent,
+  Message,
+  Conversation,
+  UploadedAttachment,
+} from '../types/chat'
 
 const defaultAgent: Agent = {
   id: 'web-mentor',
@@ -70,6 +77,10 @@ function createConversationTitle(message: string) {
 function friendlyError(error: unknown): string {
   const apiError = error as APIError
   return apiError.message || 'The assistant is unavailable. Please try again.'
+}
+
+function attachmentReference(attachment: UploadedAttachment) {
+  return `Uploaded file available in this conversation: ${attachment.fileName}`
 }
 
 export function ChatPage() {
@@ -277,11 +288,59 @@ export function ChatPage() {
     }
   }
 
-  const handleSendMessage = (message: string, files: File[] = []) => {
+  const handleUploadFile = async (
+    file: File,
+    onProgress: (progress: number) => void,
+  ): Promise<UploadedAttachment> => {
+    if (!activeConversation) {
+      throw {
+        message: 'Start a chat before uploading a file.',
+        retryable: false,
+      } satisfies APIError
+    }
+
+    const response = await uploadRagFile(file, activeConversation.id, onProgress)
+
+    return {
+      id: createId('attachment'),
+      fileName: response.file_name,
+      originalName: file.name,
+      mimeType: file.type,
+      size: file.size,
+      uploadedAt: new Date().toISOString(),
+      response,
+    }
+  }
+
+  const handleUploadComplete = (attachment: UploadedAttachment) => {
+    if (!activeConversation) return
+
+    const uploadMessage: Message = {
+      id: createId('upload'),
+      role: 'user',
+      content: '',
+      timestamp: new Date().toISOString(),
+      attachments: [attachment],
+    }
+
+    updateConversation(activeConversation.id, (conversation) => ({
+      ...conversation,
+      title:
+        conversation.messages.length === 0
+          ? createConversationTitle(attachment.fileName)
+          : conversation.title,
+      messages: [...conversation.messages, uploadMessage],
+    }))
+  }
+
+  const handleSendMessage = (
+    message: string,
+    attachments: UploadedAttachment[] = [],
+  ) => {
     if (!activeConversation || isStreaming) return
 
-    const attachmentText = files
-      .map((file) => `Attached file: **${file.name}**`)
+    const attachmentText = attachments
+      .map((attachment) => attachmentReference(attachment))
       .join('\n')
     const content = [message, attachmentText].filter(Boolean).join('\n\n')
     const userMessage: Message = {
@@ -289,13 +348,14 @@ export function ChatPage() {
       role: 'user',
       content,
       timestamp: new Date().toISOString(),
+      attachments,
     }
 
     updateConversation(activeConversation.id, (conversation) => ({
       ...conversation,
       title:
         conversation.messages.length === 0
-          ? createConversationTitle(message || files[0]?.name || '')
+          ? createConversationTitle(message || attachments[0]?.fileName || '')
           : conversation.title,
       messages: [...conversation.messages, userMessage],
     }))
@@ -399,10 +459,12 @@ export function ChatPage() {
       composer={
         <ChatInput
           disabled={isStreaming}
+          key={activeConversation.id}
           onChange={setInputValue}
           onSend={handleSendMessage}
+          onUploadComplete={handleUploadComplete}
+          onUploadFile={handleUploadFile}
           ref={inputRef}
-          resetKey={activeConversation.id}
           value={inputValue}
         />
       }

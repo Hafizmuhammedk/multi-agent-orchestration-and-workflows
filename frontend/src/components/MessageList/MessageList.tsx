@@ -29,7 +29,14 @@ export function MessageList({
   }, [conversationId, messages, isTyping])
 
   return (
-    <div className="h-full overflow-y-auto scroll-smooth px-4 py-6 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin] md:px-6">
+    <div
+      className="h-full overflow-y-auto scroll-smooth px-4 py-6 md:px-6"
+      style={{
+        background: 'var(--bg-base)',
+        backgroundImage:
+          'radial-gradient(ellipse 80% 35% at 50% 0%, rgba(201,168,76,0.04) 0%, transparent 100%)',
+      }}
+    >
       <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col">
         {messages.length === 0 && !isTyping ? (
           <SuggestedQuestions onSelect={onSuggestedQuestion} />
@@ -44,6 +51,7 @@ export function MessageList({
                     ? (feedback) => onFeedback(message.id, feedback)
                     : undefined
                 }
+                attachments={message.attachments}
                 onRegenerate={
                   message.role === 'assistant'
                     ? () => onRegenerate(message.id)

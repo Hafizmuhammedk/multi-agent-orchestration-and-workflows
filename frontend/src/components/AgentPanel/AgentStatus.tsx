@@ -1,32 +1,65 @@
-import { motion } from 'framer-motion'
 import type { AgentStatus as AgentStatusValue } from '../../types/agent'
 
 interface AgentStatusProps {
   status: AgentStatusValue
+  /** True while this agent is actively being waited on */
   active: boolean
+  /** True while we are waiting for the first chunk (before response starts) */
+  waiting?: boolean
 }
 
-const statusLabels: Record<AgentStatusValue, string> = {
-  idle: 'Idle',
-  thinking: 'Thinking...',
-  responding: 'Responding...',
-  completed: 'Completed',
-}
+export function AgentStatus({ status, active, waiting = false }: AgentStatusProps) {
+  // Determine visual state
+  let dotClass = ''
+  let dotColor = 'var(--text-muted)'
+  let label = 'Idle'
+  let labelColor = 'var(--text-muted)'
 
-export function AgentStatus({ status, active }: AgentStatusProps) {
+  if (waiting && active) {
+    // Yellow blinking — waiting for response to begin
+    dotClass = 'blink-gold'
+    dotColor = 'var(--amber-bright)'
+    label = 'Waiting...'
+    labelColor = 'var(--amber-bright)'
+  } else if (active && status === 'responding') {
+    // Green blinking — actively streaming response
+    dotClass = 'blink-green'
+    dotColor = 'var(--green-bright)'
+    label = 'Responding...'
+    labelColor = 'var(--green-bright)'
+  } else if (status === 'completed') {
+    // Green solid — done
+    dotClass = ''
+    dotColor = 'var(--green-bright)'
+    label = 'Completed'
+    labelColor = 'var(--green-bright)'
+  } else if (status === 'thinking') {
+    dotClass = 'blink-gold'
+    dotColor = 'var(--amber-bright)'
+    label = 'Thinking...'
+    labelColor = 'var(--amber-bright)'
+  } else {
+    dotClass = ''
+    dotColor = 'rgba(100,115,150,0.5)'
+    label = 'Idle'
+    labelColor = 'var(--text-muted)'
+  }
+
   return (
-    <div className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant">
-      <motion.span
-        animate={active ? { opacity: [0.7, 1, 0.7] } : undefined}
+    <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+      <span
         aria-hidden="true"
-        className={`size-2 rounded-full ${
-          active ? 'bg-success shadow-sm shadow-success/40' : 'bg-outline/50'
-        }`}
-        transition={{ duration: 1.8, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
+        className={dotClass}
+        style={{
+          display: 'inline-block',
+          width: 7,
+          height: 7,
+          borderRadius: '50%',
+          background: dotColor,
+          flexShrink: 0,
+        }}
       />
-      <span className={active ? 'text-success' : undefined}>
-        {active ? 'Active' : statusLabels[status]}
-      </span>
+      <span style={{ color: labelColor }}>{label}</span>
     </div>
   )
 }

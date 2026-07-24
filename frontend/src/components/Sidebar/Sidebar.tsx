@@ -1,5 +1,6 @@
-import { Plus, Settings, Sparkles, X } from 'lucide-react'
+import { Plus, Settings, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
@@ -90,7 +91,6 @@ export function Sidebar({
 
   const handleChatDelete = (chatId: string) => {
     onChatDelete(chatId)
-
     if (chatId === renamingChatId) {
       setRenamingChatId(null)
       setRenameValue('')
@@ -104,39 +104,78 @@ export function Sidebar({
 
   const handleChatRenameSave = () => {
     const nextTitle = renameValue.trim()
-
     if (renamingChatId && nextTitle) {
       onChatRename(renamingChatId, nextTitle)
     }
-
     setRenamingChatId(null)
     setRenameValue('')
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4">
+    <div
+      className="flex h-full min-h-0 flex-col gap-3 p-4"
+      style={{ background: 'var(--bg-surface)' }}
+    >
+      {/* Sidebar header */}
       <div className="flex items-center gap-3 px-1 py-1">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-container text-on-primary-container">
-          <Sparkles aria-hidden="true" className="size-5" fill="currentColor" />
+        <div
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+          style={{
+            background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
+            border: '1px solid var(--border-default)',
+            boxShadow: '0 0 18px rgba(201,168,76,0.12), inset 0 1px 0 rgba(255,255,255,0.05)',
+          }}
+        >
+          <AIBrainIcon size={20} style={{ color: '#C9A84C' }} />
         </div>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-heading text-xl font-bold leading-tight text-primary">
+          <h1
+            className="gradient-text-gold truncate font-heading text-xl font-bold leading-tight"
+          >
             AI Assistant
           </h1>
-          <p className="text-xs text-on-surface-variant/70">AI Specialist</p>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            AI Specialist
+          </p>
         </div>
         <button
           aria-label="Close navigation"
-          className="rounded-lg p-2 text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary md:hidden"
+          className="rounded-lg p-2 transition-colors md:hidden"
           onClick={onClose}
+          style={{ color: 'var(--text-secondary)' }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.background = 'var(--bg-container-high)'
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.background = ''
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
+          }}
           type="button"
         >
           <X aria-hidden="true" className="size-5" />
         </button>
       </div>
 
+      {/* New Chat button */}
       <button
-        className="flex items-center justify-center gap-2 rounded-xl bg-primary-container px-4 py-3.5 font-semibold text-on-primary-container transition-transform active:scale-[0.98]"
+        className="group flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white transition-all duration-200 active:scale-[0.98]"
+        style={{
+          background: 'linear-gradient(135deg, #C9A84C 0%, #a8893e 100%)',
+          boxShadow: '0 4px 20px rgba(201,168,76,0.25), inset 0 1px 0 rgba(255,255,255,0.12)',
+          color: '#0b1120',
+          fontWeight: 700,
+        }}
+        onMouseEnter={(e) => {
+          (e.currentTarget as HTMLElement).style.boxShadow =
+            '0 4px 28px rgba(201,168,76,0.4), inset 0 1px 0 rgba(255,255,255,0.12)'
+          ;(e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)'
+        }}
+        onMouseLeave={(e) => {
+          (e.currentTarget as HTMLElement).style.boxShadow =
+            '0 4px 20px rgba(201,168,76,0.25), inset 0 1px 0 rgba(255,255,255,0.12)'
+          ;(e.currentTarget as HTMLElement).style.transform = ''
+        }}
         onClick={handleNewChat}
         type="button"
       >
@@ -146,7 +185,8 @@ export function Sidebar({
 
       <SidebarSearch onChange={setSearchValue} value={searchValue} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-color:#2b2f3a_transparent] [scrollbar-width:thin]">
+      {/* Chat history list */}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <ChatHistory
           activeChatId={activeChatId}
           chats={visibleChats}
@@ -176,9 +216,22 @@ export function Sidebar({
         />
       </div>
 
-      <div className="shrink-0 space-y-2 border-t border-outline-variant/50 pt-3">
+      {/* Sidebar footer */}
+      <div
+        className="shrink-0 space-y-2 pt-3"
+        style={{ borderTop: '1px solid var(--border-default)' }}
+      >
         <button
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all duration-200"
+          style={{ color: 'var(--text-secondary)' }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.background = 'var(--bg-container-high)'
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-primary)'
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.background = ''
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
+          }}
           type="button"
         >
           <Settings aria-hidden="true" className="size-5" />

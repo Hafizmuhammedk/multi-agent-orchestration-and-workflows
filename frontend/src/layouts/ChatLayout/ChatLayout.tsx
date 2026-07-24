@@ -41,9 +41,7 @@ export function ChatLayout({
   const mobileAgentPanelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    if (!isMobileSidebarOpen) {
-      return
-    }
+    if (!isMobileSidebarOpen) return
 
     const sidebarElement = sidebarRef.current
     const focusableElements = sidebarElement?.querySelectorAll<HTMLElement>(
@@ -157,70 +155,98 @@ export function ChatLayout({
   }, [agentPanelToggleRef, isAgentPanelOpen, onAgentPanelClose])
 
   return (
-    <div className="h-dvh min-h-0 overflow-hidden bg-background text-on-surface">
+    <div
+      className="h-dvh min-h-0 overflow-hidden"
+      style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
+    >
       <div className="flex h-full min-h-0 w-full">
+        {/* Mobile sidebar backdrop */}
         <button
           aria-label="Close navigation"
-          className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-200 md:hidden ${
+          className={`fixed inset-0 z-40 transition-opacity duration-300 md:hidden ${
             isMobileSidebarOpen
               ? 'pointer-events-auto opacity-100'
               : 'pointer-events-none opacity-0'
           }`}
+          style={{
+            background: 'rgba(7, 11, 20, 0.88)',
+            backdropFilter: 'blur(8px)',
+          }}
           onClick={onMobileSidebarClose}
           type="button"
         />
 
+        {/* Sidebar */}
         <aside
           aria-label="Primary navigation"
           id="primary-navigation"
           inert={!isSidebarOpen && !isMobileSidebarOpen}
           ref={sidebarRef}
-          className={`fixed inset-y-0 left-0 z-50 h-full w-[min(280px,85vw)] shrink-0 border-r border-outline-variant bg-surface-container-lowest shadow-xl transition-[transform,visibility] duration-300 ease-out md:static md:z-auto md:translate-x-0 md:visible md:overflow-hidden md:shadow-none md:transition-[width,border-color] ${
+          className={`fixed inset-y-0 left-0 z-50 h-full w-[min(288px,88vw)] shrink-0 border-r transition-[transform,visibility,width,border-color] duration-300 ease-out md:static md:z-auto md:translate-x-0 md:visible md:overflow-hidden md:shadow-none ${
             isMobileSidebarOpen
               ? 'visible translate-x-0'
               : 'invisible -translate-x-full'
           } ${
             isSidebarOpen
-              ? 'md:w-[280px]'
+              ? 'md:w-[288px]'
               : 'md:w-0 md:border-transparent'
           }`}
+          style={{
+            background: 'var(--bg-surface)',
+            borderColor: 'var(--border-default)',
+            boxShadow: isMobileSidebarOpen
+              ? '4px 0 40px rgba(201,168,76,0.06)'
+              : undefined,
+          }}
         >
-          <div className="h-full w-[min(280px,85vw)] md:w-[280px]">{sidebar}</div>
+          <div className="h-full w-[min(288px,88vw)] md:w-[288px]">{sidebar}</div>
         </aside>
 
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        {/* Main content */}
+        <main
+          className="flex min-w-0 flex-1 flex-col overflow-hidden"
+          style={{ background: 'var(--bg-base)' }}
+        >
           {header ? <div className="h-16 shrink-0">{header}</div> : null}
-
           <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-
           {composer ? <div className="shrink-0">{composer}</div> : null}
           {mobileNavigation ? (
             <div className="shrink-0 md:hidden">{mobileNavigation}</div>
           ) : null}
         </main>
 
+        {/* Agent panel */}
         {agentPanel ? (
           <>
             <aside
               aria-label="Live AI specialists"
               id="live-ai-specialists"
               inert={!isAgentPanelOpen}
-              className={`hidden h-full shrink-0 overflow-hidden border-l bg-surface-container-lowest transition-[width,border-color] duration-300 lg:block ${
+              className={`hidden h-full shrink-0 overflow-hidden border-l transition-[width,border-color] duration-300 lg:block ${
                 isAgentPanelOpen
-                  ? 'w-[320px] border-outline-variant'
+                  ? 'w-[316px]'
                   : 'w-0 border-transparent'
               }`}
+              style={{
+                borderColor: 'var(--border-default)',
+                background: 'var(--bg-surface)',
+              }}
             >
-              <div className="h-full w-[320px]">{agentPanel}</div>
+              <div className="h-full w-[316px]">{agentPanel}</div>
             </aside>
 
+            {/* Mobile agent panel backdrop */}
             <button
               aria-label="Close specialists panel"
-              className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-200 lg:hidden ${
+              className={`fixed inset-0 z-40 transition-opacity duration-300 lg:hidden ${
                 isMobileAgentPanelOpen
                   ? 'pointer-events-auto opacity-100'
                   : 'pointer-events-none opacity-0'
               }`}
+              style={{
+                background: 'rgba(7, 11, 20, 0.88)',
+                backdropFilter: 'blur(8px)',
+              }}
               onClick={onMobileAgentPanelClose}
               type="button"
             />
@@ -229,11 +255,16 @@ export function ChatLayout({
               id="mobile-live-ai-specialists"
               inert={!isMobileAgentPanelOpen}
               ref={mobileAgentPanelRef}
-              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(320px,88vw)] border-l border-outline-variant bg-surface-container-lowest shadow-xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
+              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(316px,90vw)] border-l shadow-2xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
                 isMobileAgentPanelOpen
                   ? 'visible translate-x-0'
                   : 'invisible translate-x-full'
               }`}
+              style={{
+                borderColor: 'var(--border-default)',
+                background: 'var(--bg-surface)',
+                boxShadow: '-4px 0 40px rgba(201,168,76,0.06)',
+              }}
             >
               {agentPanel}
             </aside>
