@@ -1,7 +1,9 @@
 """
-FastAPI backend for the Mentrex Academy multi-agent assistant.
+main.py - Mentrex Academy FastAPI Backend
+==========================================
 
-Run locally:
+Run from the backend/ directory:
+    cd backend
     uvicorn main:app --reload --port 8000
 
 Docs:
@@ -10,6 +12,11 @@ Docs:
 
 import asyncio
 import json
+import os
+import sys
+
+# Ensure imports resolve when uvicorn is run from the project root.
+sys.path.insert(0, os.path.dirname(__file__))
 
 from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +52,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.on_event("startup")
 async def startup() -> None:
     """Build the agent team once when the API starts."""
@@ -54,12 +62,9 @@ async def startup() -> None:
 
 
 @app.get("/", tags=["Health"])
-async def health() -> dict[str, str]:
-    """Simple health check for browsers, curl, and load balancers."""
-    return {
-        "status": "ok",
-        "service": "Mentrex Academy API",
-    }
+async def health() -> dict:
+    """Simple health check."""
+    return {"status": "ok", "service": "Mentrex Academy API"}
 
 
 @app.post("/chat", response_model=ChatResponse, tags=["Chat"])
@@ -91,6 +96,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             detail="The AI service is unavailable. Please try again.",
         ) from exc
 
+    logger.info("POST /chat agent=%s", agent.name)
     return ChatResponse(
         response=response_text,
         session_id=request.session_id,
@@ -101,7 +107,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
 
 @app.post("/chat/stream", tags=["Chat"])
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
-    """Stream the assistant response using JSON request body input."""
+    """Stream the assistant response as Server-Sent Events."""
     logger.info(
         "POST /chat/stream session_id=%s message_length=%d",
         request.session_id,
@@ -110,14 +116,25 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
     async def event_generator():
         try:
-            async for chunk in ai_service.stream(request.message, request.session_id):
-                yield f"data: {json.dumps({'chunk': chunk})}\n\n"
-                await asyncio.sleep(0)
+            async for chunk, agent in ai_service.stream(
+                request.message, request.session_id
+            ):
+                if chunk:
+                    payload = json.dumps({"chunk": chunk, "agent": None})
+                    yield f"data: {payload}\n\n"
+                    await asyncio.sleep(0)
+                else:
+                    payload = json.dumps(
+                        {
+                            "chunk": "",
+                            "agent": agent.model_dump() if agent else None,
+                            "done": True,
+                        }
+                    )
+                    yield f"data: {payload}\n\n"
         except Exception as exc:
             logger.exception("POST /chat/stream failed")
-            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
-        finally:
-            yield f"data: {json.dumps({'done': True})}\n\n"
+            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
 
     return StreamingResponse(
         event_generator(),

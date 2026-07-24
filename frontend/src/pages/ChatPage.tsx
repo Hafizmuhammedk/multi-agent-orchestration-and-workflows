@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChatHeader } from '../components/ChatHeader'
+import { AgentPanel } from '../components/AgentPanel'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
 import { MessageList } from '../components/MessageList'
 import { Sidebar, type ChatHistoryEntry } from '../components/Sidebar'
 import { ChatLayout } from '../layouts/ChatLayout'
+import { useMockAgentRouting } from '../hooks/useMockAgentRouting'
 import {
   createConversation,
   deleteConversation,
@@ -51,8 +53,17 @@ export function ChatPage() {
   )
   const [inputValue, setInputValue] = useState('')
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [isMobileAgentPanelOpen, setIsMobileAgentPanelOpen] = useState(false)
   const [typingConversationIds, setTypingConversationIds] = useState<string[]>([])
   const inputRef = useRef<ChatInputHandle>(null)
+  const {
+    agents,
+    activeAgent,
+    activities,
+    phase: routingPhase,
+    startRouting,
+    markResponseComplete,
+  } = useMockAgentRouting()
 
   useEffect(() => {
     let cancelled = false
@@ -110,6 +121,7 @@ export function ChatPage() {
     prompt: string,
     messageToReplaceId?: string,
   ) => {
+    startRouting(prompt)
     setTypingConversationIds((current) => [...current, conversationId])
     try {
       const response = await sendMessage(prompt, conversationId)
@@ -149,6 +161,7 @@ export function ChatPage() {
             ],
       }))
     } finally {
+      markResponseComplete()
       setTypingConversationIds((current) =>
         current.filter((id) => id !== conversationId),
       )
@@ -245,8 +258,25 @@ export function ChatPage() {
 
   if (!activeConversation) return null
 
+  const displayedSpecialist = activeAgent ?? activeConversation.specialist
+  const headerStatus =
+    routingPhase === 'idle'
+      ? isActiveConversationTyping
+        ? 'connecting'
+        : 'online'
+      : routingPhase
+
   return (
     <ChatLayout
+      agentPanel={
+        <AgentPanel
+          activeAgentId={activeAgent?.id ?? null}
+          activities={activities}
+          agents={agents}
+          onClose={() => setIsMobileAgentPanelOpen(false)}
+          phase={routingPhase}
+        />
+      }
       composer={
         <ChatInput
           disabled={isActiveConversationTyping}
@@ -259,12 +289,21 @@ export function ChatPage() {
       }
       header={
         <ChatHeader
-          onOpenSidebar={() => setIsMobileSidebarOpen(true)}
-          specialist={activeConversation.specialist}
-          status={isActiveConversationTyping ? 'connecting' : 'online'}
+          onOpenAgentPanel={() => {
+            setIsMobileSidebarOpen(false)
+            setIsMobileAgentPanelOpen(true)
+          }}
+          onOpenSidebar={() => {
+            setIsMobileAgentPanelOpen(false)
+            setIsMobileSidebarOpen(true)
+          }}
+          specialist={displayedSpecialist}
+          status={headerStatus}
         />
       }
+      isMobileAgentPanelOpen={isMobileAgentPanelOpen}
       isMobileSidebarOpen={isMobileSidebarOpen}
+      onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
       onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
       sidebar={
         <Sidebar

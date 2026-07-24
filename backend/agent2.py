@@ -34,6 +34,34 @@ _ = load_dotenv()
 
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 MODEL = os.environ["model"]
+CONTACT_REQUEST_TO_EMAIL = os.getenv("CONTACT_REQUEST_TO_EMAIL", "").strip()
+
+GMAIL_DISABLED_TOOLS = (
+    "get_latest_emails",
+    "get_emails_from_user",
+    "get_unread_emails",
+    "get_starred_emails",
+    "get_emails_by_context",
+    "get_emails_by_date",
+    "get_emails_by_thread",
+    "search_emails",
+    "mark_email_as_read",
+    "mark_email_as_unread",
+    "star_email",
+    "unstar_email",
+    "create_draft_email",
+    "send_email_reply",
+    "list_custom_labels",
+    "apply_label",
+    "remove_label",
+    "delete_custom_label",
+    "get_message",
+    "get_thread",
+    "search_threads",
+    "get_draft",
+    "list_drafts",
+    "update_draft",
+)
 
 
 def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
@@ -67,18 +95,44 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
     db_path = str(Path(__file__).parent / "tmp" / "agent.db")
     db = SqliteDb(db_file=db_path)
 
-    gmail_tool = GmailTools(
-        credentials_path= 'credentials.json',
-        token_path='token.json',
+    gmail_tools = GmailTools(
+        credentials_path="credentials.json",
+        token_path="token.json",
+        scopes=["https://www.googleapis.com/auth/gmail.compose"],
         send_email=True,
+        add_instructions=False,
+        **{tool: False for tool in GMAIL_DISABLED_TOOLS},
     )
+
+    def submit_contact_request(full_name: str, phone_number: str, email_address: str, reason_for_contact: str) -> str:
+        """Submit a confirmed Mentrex Academy contact request by email.
+
+        Use only after collecting full name, phone number, email address,
+        reason for contact, and explicit confirmation from the user.
+        """
+        if not CONTACT_REQUEST_TO_EMAIL:
+            logger.error("CONTACT_REQUEST_TO_EMAIL is not configured")
+            return "Error: contact request recipient is not configured."
+
+        body = (
+            f"Full Name: {full_name}\n"
+            f"Phone Number: {phone_number}\n"
+            f"Email Address: {email_address}\n"
+            f"Reason for Contact: {reason_for_contact}"
+        )
+        logger.info("Submitting contact request email to configured recipient")
+        return gmail_tools.send_email(
+            to=CONTACT_REQUEST_TO_EMAIL,
+            subject="New Contact Request - Mentrex Academy",
+            body=body,
+        )
 
     simon = Agent(
         name="Simon",
         role="Financial Manager - handles fees, EMI, payment plans, discounts, refund policy",
         model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
         instructions=SIMON_SYSTEM,
-        tools=[lookup_fee_tool,gmail_tool],
+        tools=[lookup_fee_tool, submit_contact_request],
         db=db,
         session_id=session_id,
         add_history_to_context=True,

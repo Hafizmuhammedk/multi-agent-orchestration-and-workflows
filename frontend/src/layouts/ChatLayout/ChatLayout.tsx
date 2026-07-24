@@ -6,8 +6,11 @@ export interface ChatLayoutProps {
   header?: ReactNode
   composer?: ReactNode
   mobileNavigation?: ReactNode
+  agentPanel?: ReactNode
   isMobileSidebarOpen?: boolean
+  isMobileAgentPanelOpen?: boolean
   onMobileSidebarClose?: () => void
+  onMobileAgentPanelClose?: () => void
 }
 
 export function ChatLayout({
@@ -16,8 +19,11 @@ export function ChatLayout({
   header,
   composer,
   mobileNavigation,
+  agentPanel,
   isMobileSidebarOpen = false,
+  isMobileAgentPanelOpen = false,
   onMobileSidebarClose,
+  onMobileAgentPanelClose,
 }: ChatLayoutProps) {
   useEffect(() => {
     if (!isMobileSidebarOpen) {
@@ -34,6 +40,17 @@ export function ChatLayout({
 
     return () => document.removeEventListener('keydown', handleEscape)
   }, [isMobileSidebarOpen, onMobileSidebarClose])
+
+  useEffect(() => {
+    if (!isMobileAgentPanelOpen) return
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onMobileAgentPanelClose?.()
+    }
+
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [isMobileAgentPanelOpen, onMobileAgentPanelClose])
 
   return (
     <div className="h-dvh min-h-0 overflow-hidden bg-background text-on-surface">
@@ -70,6 +87,38 @@ export function ChatLayout({
             <div className="shrink-0 md:hidden">{mobileNavigation}</div>
           ) : null}
         </main>
+
+        {agentPanel ? (
+          <>
+            <aside
+              aria-label="Live AI specialists"
+              className="hidden h-full w-[320px] shrink-0 border-l border-outline-variant bg-surface-container-lowest lg:block"
+            >
+              {agentPanel}
+            </aside>
+
+            <button
+              aria-label="Close specialists panel"
+              className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity duration-200 lg:hidden ${
+                isMobileAgentPanelOpen
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0'
+              }`}
+              onClick={onMobileAgentPanelClose}
+              type="button"
+            />
+            <aside
+              aria-label="Live AI specialists"
+              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(320px,88vw)] border-l border-outline-variant bg-surface-container-lowest shadow-2xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
+                isMobileAgentPanelOpen
+                  ? 'visible translate-x-0'
+                  : 'invisible translate-x-full'
+              }`}
+            >
+              {agentPanel}
+            </aside>
+          </>
+        ) : null}
       </div>
     </div>
   )
