@@ -312,41 +312,22 @@ export function ChatPage() {
     }
   }
 
-  const handleUploadComplete = (attachment: UploadedAttachment) => {
-    if (!activeConversation) return
-
-    const uploadMessage: Message = {
-      id: createId('upload'),
-      role: 'user',
-      content: '',
-      timestamp: new Date().toISOString(),
-      attachments: [attachment],
-    }
-
-    updateConversation(activeConversation.id, (conversation) => ({
-      ...conversation,
-      title:
-        conversation.messages.length === 0
-          ? createConversationTitle(attachment.fileName)
-          : conversation.title,
-      messages: [...conversation.messages, uploadMessage],
-    }))
-  }
-
   const handleSendMessage = (
     message: string,
     attachments: UploadedAttachment[] = [],
   ) => {
     if (!activeConversation || isStreaming) return
 
-    const attachmentText = attachments
+    // Keep file references out of the visible bubble; append them only to the
+    // backend prompt after the user explicitly presses Enter/send.
+    const backendAttachmentText = attachments
       .map((attachment) => attachmentReference(attachment))
       .join('\n')
-    const content = [message, attachmentText].filter(Boolean).join('\n\n')
+    const backendPrompt = [message, backendAttachmentText].filter(Boolean).join('\n\n')
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
-      content,
+      content: message,
       timestamp: new Date().toISOString(),
       attachments,
     }
@@ -360,7 +341,7 @@ export function ChatPage() {
       messages: [...conversation.messages, userMessage],
     }))
     setInputValue('')
-    void requestAssistant(activeConversation.id, content)
+    void requestAssistant(activeConversation.id, backendPrompt)
   }
 
   const handleNewChat = async () => {
@@ -462,7 +443,6 @@ export function ChatPage() {
           key={activeConversation.id}
           onChange={setInputValue}
           onSend={handleSendMessage}
-          onUploadComplete={handleUploadComplete}
           onUploadFile={handleUploadFile}
           ref={inputRef}
           value={inputValue}

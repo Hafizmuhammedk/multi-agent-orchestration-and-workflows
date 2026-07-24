@@ -38,12 +38,12 @@ export function MessageActions({
         aria-pressed={feedback === 'like'}
         className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
         style={{
-          background: feedback === 'like' ? 'var(--gold-bg)' : undefined,
-          color: feedback === 'like' ? 'var(--gold-bright)' : 'var(--text-muted)',
+          background: feedback === 'like' ? 'var(--accent-bg)' : undefined,
+          color: feedback === 'like' ? 'var(--accent-bright)' : 'var(--text-muted)',
         }}
         onMouseEnter={(e) => {
           if (feedback !== 'like') {
-            (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+            (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
             ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
           }
         }}
@@ -64,12 +64,12 @@ export function MessageActions({
         aria-pressed={feedback === 'dislike'}
         className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
         style={{
-          background: feedback === 'dislike' ? 'var(--gold-bg)' : undefined,
-          color: feedback === 'dislike' ? 'var(--gold-bright)' : 'var(--text-muted)',
+          background: feedback === 'dislike' ? 'var(--accent-bg)' : undefined,
+          color: feedback === 'dislike' ? 'var(--accent-bright)' : 'var(--text-muted)',
         }}
         onMouseEnter={(e) => {
           if (feedback !== 'dislike') {
-            (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+            (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
             ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
           }
         }}
@@ -89,7 +89,7 @@ export function MessageActions({
         className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-all duration-150"
         style={{ color: 'var(--text-muted)' }}
         onMouseEnter={(e) => {
-          (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+          (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
           ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
         }}
         onMouseLeave={(e) => {

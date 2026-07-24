@@ -22,18 +22,18 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
 
   if (isWaiting) {
     borderLeft = '2px solid var(--amber-bright)'
-    borderColor = 'rgba(245,158,11,0.25)'
-    bgColor = 'rgba(245,158,11,0.04)'
-    shadowColor = '0 4px 20px rgba(245,158,11,0.06)'
+    borderColor = 'var(--accent-border)'
+    bgColor = 'var(--accent-bg)'
+    shadowColor = '0 4px 20px var(--accent-glow)'
   } else if (isResponding) {
     borderLeft = '2px solid var(--green-bright)'
-    borderColor = 'rgba(52,211,153,0.25)'
-    bgColor = 'rgba(52,211,153,0.04)'
-    shadowColor = '0 4px 20px rgba(52,211,153,0.06)'
+    borderColor = 'var(--accent-border)'
+    bgColor = 'var(--accent-bg)'
+    shadowColor = '0 4px 20px var(--accent-glow)'
   } else if (isCompleted) {
     borderLeft = '2px solid var(--green-bright)'
-    borderColor = 'rgba(52,211,153,0.2)'
-    bgColor = 'rgba(52,211,153,0.03)'
+    borderColor = 'var(--accent-border)'
+    bgColor = 'var(--accent-bg)'
     shadowColor = 'none'
   }
 
@@ -60,8 +60,8 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
             inset: 0,
             borderRadius: '0.75rem',
             background: isWaiting
-              ? 'radial-gradient(ellipse at top left, rgba(245,158,11,0.06) 0%, transparent 60%)'
-              : 'radial-gradient(ellipse at top left, rgba(52,211,153,0.06) 0%, transparent 60%)',
+              ? 'radial-gradient(ellipse at top left, var(--accent-bg) 0%, transparent 60%)'
+              : 'radial-gradient(ellipse at top left, var(--accent-bg) 0%, transparent 60%)',
           }}
         />
       )}
@@ -73,14 +73,14 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
           style={{
             background: active
               ? isWaiting
-                ? 'rgba(245,158,11,0.1)'
-                : 'rgba(52,211,153,0.1)'
+                ? 'var(--accent-bg)'
+                : 'var(--accent-bg)'
               : 'var(--bg-container-high)',
             border: `1px solid ${active
-              ? isWaiting ? 'rgba(245,158,11,0.3)' : 'rgba(52,211,153,0.3)'
+              ? 'var(--accent-border)'
               : 'var(--border-subtle)'}`,
             color: active
-              ? isWaiting ? 'var(--amber-bright)' : 'var(--green-bright)'
+              ? isWaiting ? 'var(--amber-bright)' : 'var(--accent-bright)'
               : 'var(--text-secondary)',
           }}
         >
@@ -88,7 +88,7 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
             <div className="min-w-0">
               <h3
                 className="truncate font-heading text-sm font-bold"
@@ -119,14 +119,14 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
                 style={{
                   background: active
                     ? isWaiting
-                      ? 'rgba(245,158,11,0.07)'
-                      : 'rgba(52,211,153,0.07)'
+                      ? 'var(--accent-bg)'
+                      : 'var(--accent-bg)'
                     : 'var(--bg-container-high)',
                   border: `1px solid ${active
-                    ? isWaiting ? 'rgba(245,158,11,0.15)' : 'rgba(52,211,153,0.15)'
+                    ? 'var(--accent-border)'
                     : 'var(--border-subtle)'}`,
                   color: active
-                    ? isWaiting ? 'rgba(245,158,11,0.8)' : 'rgba(52,211,153,0.8)'
+                    ? isWaiting ? 'var(--amber-bright)' : 'var(--accent-bright)'
                     : 'var(--text-muted)',
                 }}
               >

@@ -33,7 +33,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
         gap: '1.5rem',
         background: 'var(--bg-base)',
         backgroundImage:
-          'radial-gradient(ellipse 60% 40% at 50% 50%, rgba(201,168,76,0.08) 0%, transparent 70%)',
+          'radial-gradient(ellipse 60% 40% at 50% 50%, var(--accent-bg) 0%, transparent 70%)',
       }}
     >
       {/* Ambient glow ring */}
@@ -43,7 +43,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           width: 200,
           height: 200,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(201,168,76,0.18) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, var(--accent-glow) 0%, transparent 70%)',
           filter: 'blur(30px)',
           animation: 'blink-gold 2.5s ease-in-out infinite',
         }}
@@ -61,14 +61,14 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           height: 88,
           borderRadius: '1.75rem',
           background: 'linear-gradient(145deg, #1e2d4a 0%, #0f1a30 100%)',
-          border: '1.5px solid rgba(201,168,76,0.35)',
+          border: '1.5px solid var(--accent-border)',
           boxShadow:
-            '0 0 0 6px rgba(201,168,76,0.06), 0 12px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07)',
+            '0 0 0 6px var(--accent-bg), 0 12px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07)',
         }}
       >
         <AIBrainIcon
           size={44}
-          style={{ color: '#C9A84C' }}
+          style={{ color: 'var(--brand-icon)' }}
         />
       </div>
 
@@ -83,7 +83,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
             fontSize: '1.75rem',
             fontWeight: 700,
             letterSpacing: '-0.03em',
-            background: 'linear-gradient(135deg, #e8c97a, #C9A84C)',
+            background: 'linear-gradient(135deg, var(--accent-bright), var(--accent-main))',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
             backgroundClip: 'text',
@@ -122,7 +122,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
               width: 6,
               height: 6,
               borderRadius: '50%',
-              background: '#C9A84C',
+              background: 'var(--accent-main)',
               opacity: 0.7,
               display: 'block',
             }}

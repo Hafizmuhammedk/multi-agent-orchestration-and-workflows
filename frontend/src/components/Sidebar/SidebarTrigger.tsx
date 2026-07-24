@@ -21,13 +21,17 @@ export function SidebarTrigger({
       aria-controls={controls}
       aria-expanded={isOpen}
       aria-label={isOpen ? 'Collapse navigation' : 'Expand navigation'}
-      className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-on-surface-variant transition-all duration-200 hover:text-primary ${className}`}
-      style={{}}
+      className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${className}`}
+      style={{ color: 'var(--text-secondary)' }}
       onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.background = 'rgba(124, 106, 244, 0.08)'
+        const el = e.currentTarget as HTMLElement
+        el.style.background = 'var(--accent-bg)'
+        el.style.color = 'var(--accent-main)'
       }}
       onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.background = ''
+        const el = e.currentTarget as HTMLElement
+        el.style.background = ''
+        el.style.color = 'var(--text-secondary)'
       }}
       onClick={onClick}
       ref={buttonRef}

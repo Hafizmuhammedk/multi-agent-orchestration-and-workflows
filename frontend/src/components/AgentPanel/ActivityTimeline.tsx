@@ -31,7 +31,7 @@ export function ActivityTimeline({ activities }: ActivityTimelineProps) {
         <Activity
           aria-hidden="true"
           className="size-3.5"
-          style={{ color: 'var(--gold-main)' }}
+          style={{ color: 'var(--accent-main)' }}
         />
         <h3
           className="font-heading text-xs font-bold uppercase tracking-[0.14em]"

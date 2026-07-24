@@ -195,7 +195,7 @@ export function ChatLayout({
             background: 'var(--bg-surface)',
             borderColor: 'var(--border-default)',
             boxShadow: isMobileSidebarOpen
-              ? '4px 0 40px rgba(201,168,76,0.06)'
+              ? '4px 0 40px var(--accent-glow)'
               : undefined,
           }}
         >
@@ -263,7 +263,7 @@ export function ChatLayout({
               style={{
                 borderColor: 'var(--border-default)',
                 background: 'var(--bg-surface)',
-                boxShadow: '-4px 0 40px rgba(201,168,76,0.06)',
+                boxShadow: '-4px 0 40px var(--accent-glow)',
               }}
             >
               {agentPanel}

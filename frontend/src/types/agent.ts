@@ -29,7 +29,7 @@ export const specialistDefinitions: Omit<LiveAgent, 'status'>[] = [
     name: 'Ethan',
     role: 'AI & Web Mentor',
     initial: 'N',
-    handles: ['Programming', 'Debugging', 'React', 'MERN', 'Code Review'],
+    handles: ['Document analyzing', 'Debugging', 'React', 'MERN', 'Code Review'],
   },
 ]
 

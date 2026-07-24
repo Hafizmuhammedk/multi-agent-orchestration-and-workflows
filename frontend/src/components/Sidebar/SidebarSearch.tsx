@@ -17,7 +17,7 @@ export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
       onFocus={(e) => {
         const el = e.currentTarget as HTMLElement
         el.style.borderColor = 'var(--border-default)'
-        el.style.boxShadow = '0 0 0 3px var(--gold-bg)'
+        el.style.boxShadow = '0 0 0 3px var(--accent-bg)'
       }}
       onBlur={(e) => {
         const el = e.currentTarget as HTMLElement
@@ -44,7 +44,7 @@ export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
           onClick={() => onChange('')}
           style={{ color: 'var(--text-muted)' }}
           onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'

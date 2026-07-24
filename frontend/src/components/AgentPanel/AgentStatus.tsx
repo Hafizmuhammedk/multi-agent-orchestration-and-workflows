@@ -10,13 +10,14 @@ interface AgentStatusProps {
 
 export function AgentStatus({ status, active, waiting = false }: AgentStatusProps) {
   // Determine visual state
-  let dotClass = ''
-  let dotColor = 'var(--text-muted)'
-  let label = 'Idle'
-  let labelColor = 'var(--text-muted)'
+  let dotClass: string
+  let dotColor: string
+  let label: string
+  let labelColor: string
 
   if (waiting && active) {
     // Yellow blinking — waiting for response to begin
+    // Warm-neutral blinking state in dark mode; light mode aliases it to gold.
     dotClass = 'blink-gold'
     dotColor = 'var(--amber-bright)'
     label = 'Waiting...'
@@ -29,6 +30,7 @@ export function AgentStatus({ status, active, waiting = false }: AgentStatusProp
     labelColor = 'var(--green-bright)'
   } else if (status === 'completed') {
     // Green solid — done
+    // Completed uses accent tokens so dark mode avoids saturated status colors.
     dotClass = ''
     dotColor = 'var(--green-bright)'
     label = 'Completed'

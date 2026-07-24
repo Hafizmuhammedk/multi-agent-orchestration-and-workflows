@@ -32,11 +32,11 @@ export function AgentPanel({
         <div
           className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
           style={{
-            background: 'var(--gold-bg)',
+            background: 'var(--accent-bg)',
             border: '1px solid var(--border-default)',
           }}
         >
-          <AIBrainIcon size={16} style={{ color: 'var(--gold-main)' }} />
+          <AIBrainIcon size={16} style={{ color: 'var(--brand-icon)' }} />
         </div>
         <div className="min-w-0 flex-1">
           <h2
@@ -79,9 +79,9 @@ export function AgentPanel({
           <div
             className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs"
             style={{
-              background: 'var(--gold-bg)',
+              background: 'var(--accent-bg)',
               border: '1px solid var(--border-default)',
-              color: 'var(--gold-bright)',
+              color: 'var(--accent-bright)',
             }}
           >
             <span
@@ -91,7 +91,7 @@ export function AgentPanel({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: 'var(--gold-main)',
+                background: 'var(--accent-main)',
                 flexShrink: 0,
               }}
             />
