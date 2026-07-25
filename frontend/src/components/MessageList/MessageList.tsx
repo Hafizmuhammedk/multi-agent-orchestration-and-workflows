@@ -34,7 +34,7 @@ export function MessageList({
       style={{
         background: 'var(--bg-base)',
         backgroundImage:
-          'radial-gradient(ellipse 80% 35% at 50% 0%, rgba(201,168,76,0.04) 0%, transparent 100%)',
+          'radial-gradient(ellipse 80% 35% at 50% 0%, var(--accent-bg) 0%, transparent 100%)',
       }}
     >
       <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col">

@@ -1,11 +1,12 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 interface CopyButtonProps {
   text: string
   className?: string
   label?: string
   showLabel?: boolean
+  style?: CSSProperties
 }
 
 export function CopyButton({
@@ -13,6 +14,7 @@ export function CopyButton({
   className = '',
   label = 'Copy',
   showLabel = true,
+  style,
 }: CopyButtonProps) {
   const [isCopied, setIsCopied] = useState(false)
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -48,6 +50,7 @@ export function CopyButton({
       aria-label={accessibleLabel}
       className={`inline-flex items-center gap-1.5 transition-colors ${className}`}
       onClick={handleCopy}
+      style={style}
       type="button"
     >
       {isCopied ? (

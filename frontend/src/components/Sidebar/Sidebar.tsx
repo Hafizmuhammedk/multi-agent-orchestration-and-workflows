@@ -123,10 +123,10 @@ export function Sidebar({
           style={{
             background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
             border: '1px solid var(--border-default)',
-            boxShadow: '0 0 18px rgba(201,168,76,0.12), inset 0 1px 0 rgba(255,255,255,0.05)',
+            boxShadow: '0 0 18px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.05)',
           }}
         >
-          <AIBrainIcon size={20} style={{ color: '#C9A84C' }} />
+          <AIBrainIcon size={20} style={{ color: 'var(--brand-icon)' }} />
         </div>
         <div className="min-w-0 flex-1">
           <h1
@@ -145,7 +145,7 @@ export function Sidebar({
           style={{ color: 'var(--text-secondary)' }}
           onMouseEnter={(e) => {
             (e.currentTarget as HTMLElement).style.background = 'var(--bg-container-high)'
-            ;(e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+            ;(e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.background = ''
@@ -161,19 +161,19 @@ export function Sidebar({
       <button
         className="group flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white transition-all duration-200 active:scale-[0.98]"
         style={{
-          background: 'linear-gradient(135deg, #C9A84C 0%, #a8893e 100%)',
-          boxShadow: '0 4px 20px rgba(201,168,76,0.25), inset 0 1px 0 rgba(255,255,255,0.12)',
-          color: '#0b1120',
+          background: 'linear-gradient(135deg, var(--accent-bright) 0%, var(--accent-main) 100%)',
+          boxShadow: '0 4px 20px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)',
+          color: 'var(--bg-base)',
           fontWeight: 700,
         }}
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow =
-            '0 4px 28px rgba(201,168,76,0.4), inset 0 1px 0 rgba(255,255,255,0.12)'
+            '0 4px 28px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)'
           ;(e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)'
         }}
         onMouseLeave={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow =
-            '0 4px 20px rgba(201,168,76,0.25), inset 0 1px 0 rgba(255,255,255,0.12)'
+            '0 4px 20px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)'
           ;(e.currentTarget as HTMLElement).style.transform = ''
         }}
         onClick={handleNewChat}

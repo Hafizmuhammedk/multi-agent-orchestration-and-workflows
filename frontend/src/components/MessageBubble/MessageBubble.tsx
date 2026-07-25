@@ -149,10 +149,10 @@ export function MessageBubble({
           style={{
             background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
             border: '1px solid var(--border-default)',
-            boxShadow: '0 0 8px rgba(201,168,76,0.2)',
+            boxShadow: '0 0 8px var(--accent-glow)',
           }}
         >
-          <AIBrainIcon size={12} style={{ color: '#C9A84C' }} />
+          <AIBrainIcon size={12} style={{ color: 'var(--brand-icon)' }} />
         </div>
         <span
           className="gradient-text-gold text-xs font-semibold uppercase tracking-[0.06em]"
@@ -197,15 +197,15 @@ export function MessageBubble({
             <span aria-hidden="true" className="flex gap-1">
               <span
                 className="dot-1 size-1.5 rounded-full"
-                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
               />
               <span
                 className="dot-2 size-1.5 rounded-full"
-                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
               />
               <span
                 className="dot-3 size-1.5 rounded-full"
-                style={{ background: 'var(--gold-main)', display: 'inline-block' }}
+                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
               />
             </span>
           </div>

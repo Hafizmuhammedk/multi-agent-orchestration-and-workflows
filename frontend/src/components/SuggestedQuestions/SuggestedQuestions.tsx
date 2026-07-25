@@ -44,18 +44,18 @@ const suggestedQuestions: SuggestedQuestion[] = [
     prompt: 'Explain the admission process and required documents.',
     description: 'Eligibility, documents, deadlines, and enrollment.',
     icon: FileCheck2,
-    gradient: 'linear-gradient(135deg, rgba(201,168,76,0.12) 0%, rgba(168,137,62,0.06) 100%)',
-    glowColor: 'rgba(201,168,76,0.2)',
-    iconColor: '#C9A84C',
+    gradient: 'linear-gradient(135deg, var(--accent-bg-hover) 0%, var(--accent-bg) 100%)',
+    glowColor: 'var(--accent-glow)',
+    iconColor: 'var(--accent-main)',
   },
   {
     title: 'Fees',
     prompt: 'What should I know about course fees and payment plans?',
     description: 'Tuition, scholarships, and installment options.',
     icon: CircleDollarSign,
-    gradient: 'linear-gradient(135deg, rgba(234,179,8,0.12) 0%, rgba(202,138,4,0.06) 100%)',
-    glowColor: 'rgba(234,179,8,0.2)',
-    iconColor: '#eab308',
+    gradient: 'linear-gradient(135deg, var(--accent-bg-hover) 0%, var(--accent-bg) 100%)',
+    glowColor: 'var(--accent-glow)',
+    iconColor: 'var(--accent-main)',
   },
   {
     title: 'Placements',
@@ -100,7 +100,7 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
               width: 100,
               height: 100,
               borderRadius: '50%',
-              background: 'radial-gradient(circle, rgba(201,168,76,0.22) 0%, transparent 70%)',
+              background: 'radial-gradient(circle, var(--accent-glow) 0%, transparent 70%)',
               filter: 'blur(20px)',
             }}
           />
@@ -108,18 +108,18 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
             className="relative flex size-16 items-center justify-center rounded-2xl"
             style={{
               background: 'linear-gradient(145deg, #1e2d4a 0%, #0d1828 100%)',
-              border: '1px solid rgba(201,168,76,0.3)',
+              border: '1px solid var(--accent-border)',
               boxShadow:
-                '0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 0 28px rgba(201,168,76,0.12)',
+                '0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 0 28px var(--accent-glow)',
             }}
           >
-            <AIBrainIcon size={32} style={{ color: '#C9A84C' }} />
+            <AIBrainIcon size={32} style={{ color: 'var(--brand-icon)' }} />
           </div>
         </div>
 
         <p
           className="mb-2 text-sm font-medium"
-          style={{ color: 'var(--gold-bright)' }}
+          style={{ color: 'var(--accent-bright)' }}
         >
           Good Evening,
         </p>

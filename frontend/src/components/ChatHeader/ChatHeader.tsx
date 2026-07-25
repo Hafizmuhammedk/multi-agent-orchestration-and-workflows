@@ -2,7 +2,7 @@ import { Moon, Sun, UsersRound } from 'lucide-react'
 import type { Ref } from 'react'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { SidebarTrigger } from '../Sidebar'
-import { useTheme } from '../../contexts/ThemeContext'
+import { useTheme } from '../../contexts/useTheme'
 
 export type SpecialistStatus =
   | 'online'
@@ -50,8 +50,8 @@ const statusMap: Record<SpecialistStatus, StatusConfig> = {
     label: 'Connecting',
     dotClass: 'blink-gold',
     textColor: 'var(--amber-bright)',
-    borderColor: 'rgba(245,158,11,0.25)',
-    bgColor: 'rgba(245,158,11,0.07)',
+    borderColor: 'var(--accent-border)',
+    bgColor: 'var(--accent-bg)',
   },
   offline: {
     label: 'Offline',
@@ -63,16 +63,16 @@ const statusMap: Record<SpecialistStatus, StatusConfig> = {
   analyzing: {
     label: 'Analyzing',
     dotClass: 'blink-gold',
-    textColor: 'var(--gold-bright)',
+    textColor: 'var(--accent-bright)',
     borderColor: 'var(--border-default)',
-    bgColor: 'var(--gold-bg)',
+    bgColor: 'var(--accent-bg)',
   },
   thinking: {
     label: 'Thinking',
     dotClass: 'blink-gold',
     textColor: 'var(--amber-bright)',
-    borderColor: 'rgba(245,158,11,0.25)',
-    bgColor: 'rgba(245,158,11,0.07)',
+    borderColor: 'var(--accent-border)',
+    bgColor: 'var(--accent-bg)',
   },
   responding: {
     label: 'Responding',
@@ -84,9 +84,9 @@ const statusMap: Record<SpecialistStatus, StatusConfig> = {
   completed: {
     label: 'Completed',
     dotClass: '',
-    textColor: 'var(--green-bright)',
-    borderColor: 'rgba(52,211,153,0.2)',
-    bgColor: 'rgba(52,211,153,0.06)',
+    textColor: 'var(--accent-bright)',
+    borderColor: 'var(--accent-border)',
+    bgColor: 'var(--accent-bg)',
   },
 }
 
@@ -131,10 +131,10 @@ export function ChatHeader({
           style={{
             background: 'linear-gradient(145deg, #1e2d4a 0%, #0f1a30 100%)',
             border: '1px solid var(--border-default)',
-            boxShadow: '0 0 16px rgba(201,168,76,0.15), inset 0 1px 0 rgba(255,255,255,0.06)',
+            boxShadow: '0 0 16px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.06)',
           }}
         >
-          <AIBrainIcon size={18} style={{ color: '#C9A84C' }} />
+          <AIBrainIcon size={18} style={{ color: 'var(--brand-icon)' }} />
         </div>
 
         <div className="min-w-0">
@@ -195,7 +195,7 @@ export function ChatHeader({
         }}
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-default)'
-          ;(e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+          ;(e.currentTarget as HTMLElement).style.color = 'var(--brand-icon)'
         }}
         onMouseLeave={(e) => {
           (e.currentTarget as HTMLElement).style.borderColor = 'var(--border-subtle)'
@@ -222,15 +222,15 @@ export function ChatHeader({
           }
           className="flex size-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200"
           style={{
-            background: isAgentPanelOpen ? 'var(--gold-bg)' : undefined,
+            background: isAgentPanelOpen ? 'var(--accent-bg)' : undefined,
             border: '1px solid',
             borderColor: isAgentPanelOpen ? 'var(--border-default)' : 'transparent',
-            color: isAgentPanelOpen ? 'var(--gold-main)' : 'var(--text-secondary)',
+            color: isAgentPanelOpen ? 'var(--accent-main)' : 'var(--text-secondary)',
           }}
           onMouseEnter={(e) => {
             if (!isAgentPanelOpen) {
-              (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
-              ;(e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+              (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
+              ;(e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
             }
           }}
           onMouseLeave={(e) => {

@@ -53,18 +53,18 @@ export function UsageCard({ used, limit }: UsageCardProps) {
       <button
         className="mt-3 w-full rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200"
         style={{
-          background: 'var(--gold-bg)',
+          background: 'var(--accent-bg)',
           border: '1px solid var(--border-default)',
-          color: 'var(--gold-bright)',
+          color: 'var(--accent-bright)',
         }}
         onMouseEnter={(e) => {
           const el = e.currentTarget as HTMLElement
-          el.style.background = 'var(--gold-bg-hover)'
+          el.style.background = 'var(--accent-bg-hover)'
           el.style.borderColor = 'var(--border-strong)'
         }}
         onMouseLeave={(e) => {
           const el = e.currentTarget as HTMLElement
-          el.style.background = 'var(--gold-bg)'
+          el.style.background = 'var(--accent-bg)'
           el.style.borderColor = 'var(--border-default)'
         }}
         type="button"

@@ -82,9 +82,9 @@ export function ChatHistoryItem({
           aria-label="Save chat name"
           className="rounded-lg p-1.5 transition-colors"
           onClick={onRenameSave}
-          style={{ color: 'var(--gold-main)' }}
+          style={{ color: 'var(--accent-main)' }}
           onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
+            (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.background = ''
@@ -116,9 +116,9 @@ export function ChatHistoryItem({
     <div
       className="group relative flex items-center rounded-xl transition-all duration-200"
       style={{
-        background: isActive ? 'var(--gold-bg)' : undefined,
+        background: isActive ? 'var(--accent-bg)' : undefined,
         borderLeft: isActive
-          ? '2px solid var(--gold-main)'
+          ? '2px solid var(--accent-main)'
           : '2px solid transparent',
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
       }}
@@ -160,13 +160,13 @@ export function ChatHistoryItem({
           aria-pressed={isPinned}
           className="rounded-md p-1 transition-colors"
           onClick={onPinToggle}
-          style={{ color: isPinned ? 'var(--gold-main)' : 'var(--text-muted)' }}
+          style={{ color: isPinned ? 'var(--accent-main)' : 'var(--text-muted)' }}
           onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.color = isPinned
-              ? 'var(--gold-main)'
+              ? 'var(--accent-main)'
               : 'var(--text-muted)'
           }}
           type="button"
@@ -182,13 +182,13 @@ export function ChatHistoryItem({
           aria-pressed={isFavorite}
           className="rounded-md p-1 transition-colors"
           onClick={onFavoriteToggle}
-          style={{ color: isFavorite ? 'var(--amber-bright)' : 'var(--text-muted)' }}
+          style={{ color: isFavorite ? 'var(--accent-main)' : 'var(--text-muted)' }}
           onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--amber-bright)'
+            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.color = isFavorite
-              ? 'var(--amber-bright)'
+              ? 'var(--accent-main)'
               : 'var(--text-muted)'
           }}
           type="button"
@@ -201,7 +201,7 @@ export function ChatHistoryItem({
           onClick={onRenameStart}
           style={{ color: 'var(--text-muted)' }}
           onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'

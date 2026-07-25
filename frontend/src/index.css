@@ -35,9 +35,9 @@
   --text-muted:        #4a5570;
 
   /* Borders */
-  --border-default:    rgba(201, 168, 76, 0.12);
+  --border-default:    rgba(169, 149, 131, 0.14);
   --border-subtle:     rgba(255, 255, 255, 0.06);
-  --border-strong:     rgba(201, 168, 76, 0.3);
+  --border-strong:     rgba(169, 149, 131, 0.3);
 
   /* Primary — Champagne Gold */
   --gold-bright:       #e8c97a;
@@ -47,16 +47,27 @@
   --gold-bg:           rgba(201, 168, 76, 0.08);
   --gold-bg-hover:     rgba(201, 168, 76, 0.14);
 
+  /* Dark-only app accent replacing gold UI chrome with warm brown-gray neutrals.
+     The --gold-* family stays available for the Usage progress bar. */
+  --accent-bright:     #d8cec0;
+  --accent-main:       #a99583;
+  --accent-dim:        #6f6258;
+  --accent-glow:       rgba(169, 149, 131, 0.26);
+  --accent-bg:         rgba(169, 149, 131, 0.1);
+  --accent-bg-hover:   rgba(169, 149, 131, 0.16);
+  --accent-border:     rgba(169, 149, 131, 0.24);
+  --brand-icon:        var(--accent-main);
+
   /* Agent status */
-  --green-bright:      #34d399;
-  --green-glow:        rgba(52, 211, 153, 0.5);
-  --amber-bright:      #f59e0b;
-  --amber-glow:        rgba(245, 158, 11, 0.5);
+  --green-bright:      var(--accent-bright);
+  --green-glow:        var(--accent-glow);
+  --amber-bright:      var(--accent-main);
+  --amber-glow:        var(--accent-glow);
 
   /* Misc */
   --radius-card:       0.875rem;
   --shadow-card:       0 4px 24px rgba(0, 0, 0, 0.4);
-  --shadow-glow:       0 0 28px rgba(201, 168, 76, 0.18);
+  --shadow-glow:       0 0 28px rgba(169, 149, 131, 0.18);
 
   color: var(--text-primary);
   background: var(--bg-base);
@@ -92,6 +103,16 @@
   --gold-glow:         rgba(160, 120, 40, 0.25);
   --gold-bg:           rgba(160, 120, 40, 0.08);
   --gold-bg-hover:     rgba(160, 120, 40, 0.14);
+
+  /* Light mode keeps the established gold accent unchanged. */
+  --accent-bright:     var(--gold-bright);
+  --accent-main:       var(--gold-main);
+  --accent-dim:        var(--gold-dim);
+  --accent-glow:       var(--gold-glow);
+  --accent-bg:         var(--gold-bg);
+  --accent-bg-hover:   var(--gold-bg-hover);
+  --accent-border:     var(--border-default);
+  --brand-icon:        var(--gold-main);
 
   --green-bright:      #16a34a;
   --green-glow:        rgba(22, 163, 74, 0.4);
@@ -145,9 +166,9 @@ button, input, textarea {
    UTILITY CLASSES
    ===================================================================== */
 
-/* Gold gradient text */
+/* Accent gradient text. Dark uses warm gray; light still resolves to gold. */
 .gradient-text-gold {
-  background: linear-gradient(135deg, var(--gold-bright), var(--gold-main));
+  background: linear-gradient(135deg, var(--accent-bright), var(--accent-main));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -166,9 +187,9 @@ button, input, textarea {
   -webkit-backdrop-filter: blur(20px);
 }
 
-/* Gold glow */
+/* Accent glow for app chrome. Usage progress keeps explicit --gold-* colors. */
 .glow-gold {
-  box-shadow: var(--shadow-glow);
+  box-shadow: 0 0 24px var(--accent-glow);
 }
 
 /* =====================================================================
@@ -277,7 +298,7 @@ button, input, textarea {
   content: '|';
   display: inline-block;
   animation: cursor-blink 0.85s step-end infinite;
-  color: var(--gold-main);
+  color: var(--accent-main);
   margin-left: 1px;
   font-weight: 300;
 }

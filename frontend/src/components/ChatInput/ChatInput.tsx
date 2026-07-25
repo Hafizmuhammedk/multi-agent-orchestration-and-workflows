@@ -50,7 +50,6 @@ export interface ChatInputProps {
   disabled?: boolean
   onChange: (value: string) => void
   onSend: (message: string, attachments: UploadedAttachment[]) => void
-  onUploadComplete?: (attachment: UploadedAttachment) => void
   onUploadFile: (
     file: File,
     onProgress: (progress: number) => void,
@@ -87,7 +86,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       disabled = false,
       onChange,
       onSend,
-      onUploadComplete,
       onUploadFile,
     },
     forwardedRef,
@@ -155,7 +153,6 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 : item,
             ),
           )
-          onUploadComplete?.(attachment)
         })
         .catch((error: unknown) => {
           const message =
@@ -251,7 +248,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             onFocusCapture={(e) => {
               const el = e.currentTarget as HTMLElement
               el.style.borderColor = 'var(--border-default)'
-              el.style.boxShadow = 'var(--shadow-card), 0 0 0 3px var(--gold-bg)'
+              el.style.boxShadow = 'var(--shadow-card), 0 0 0 3px var(--accent-bg)'
             }}
             onBlurCapture={(e) => {
               requestAnimationFrame(() => {
@@ -263,7 +260,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
               })
             }}
           >
-            {/* File uploads */}
+            {/* Uploads stay staged here until the user explicitly sends the message. */}
             {uploads.length > 0 ? (
               <div className="grid gap-2 px-2 pb-2 sm:grid-cols-2">
                 {uploads.map((upload) => (
@@ -303,7 +300,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                             upload.status === 'error'
                               ? 'var(--color-danger)'
                               : upload.status === 'completed'
-                                ? 'var(--green-bright)'
+                                ? 'var(--accent-bright)'
                                 : 'var(--text-muted)',
                         }}
                       >
@@ -317,7 +314,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                             onClick={() => retryUpload(upload)}
                             style={{ color: 'var(--text-secondary)' }}
                             onMouseEnter={(e) => {
-                              (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+                              (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
                             }}
                             onMouseLeave={(e) => {
                               (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
@@ -333,7 +330,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                           onClick={() => removeUpload(upload.id)}
                           style={{ color: 'var(--text-secondary)' }}
                           onMouseEnter={(e) => {
-                            (e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+                            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
                           }}
                           onMouseLeave={(e) => {
                             (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
@@ -354,7 +351,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                           style={{
                             width: `${upload.progress}%`,
                             background:
-                              'linear-gradient(90deg, var(--gold-dim), var(--gold-main))',
+                              'linear-gradient(90deg, var(--accent-dim), var(--accent-main))',
                           }}
                         />
                       </div>
@@ -386,8 +383,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 style={{ color: 'var(--text-secondary)' }}
                 onMouseEnter={(e) => {
                   if (!disabled) {
-                    (e.currentTarget as HTMLElement).style.background = 'var(--gold-bg)'
-                    ;(e.currentTarget as HTMLElement).style.color = 'var(--gold-main)'
+                    (e.currentTarget as HTMLElement).style.background = 'var(--accent-bg)'
+                    ;(e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
                   }
                 }}
                 onMouseLeave={(e) => {
@@ -419,12 +416,12 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 className="flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-35"
                 style={{
                   background: canSend
-                    ? 'linear-gradient(135deg, #C9A84C 0%, #a8893e 100%)'
+                    ? 'linear-gradient(135deg, var(--accent-bright) 0%, var(--accent-main) 100%)'
                     : 'var(--bg-container-high)',
                   boxShadow: canSend
-                    ? '0 4px 16px rgba(201,168,76,0.4)'
+                    ? '0 4px 16px var(--accent-glow)'
                     : undefined,
-                  color: canSend ? '#0b1120' : 'var(--text-muted)',
+                  color: canSend ? 'var(--bg-base)' : 'var(--text-muted)',
                 }}
                 disabled={!canSend}
                 onClick={submitMessage}
@@ -433,14 +430,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 onMouseEnter={(e) => {
                   if (canSend) {
                     (e.currentTarget as HTMLElement).style.boxShadow =
-                      '0 4px 24px rgba(201,168,76,0.55)'
+                      '0 4px 24px var(--accent-glow)'
                     ;(e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)'
                   }
                 }}
                 onMouseLeave={(e) => {
                   if (canSend) {
                     (e.currentTarget as HTMLElement).style.boxShadow =
-                      '0 4px 16px rgba(201,168,76,0.4)'
+                      '0 4px 16px var(--accent-glow)'
                     ;(e.currentTarget as HTMLElement).style.transform = ''
                   }
                 }}
