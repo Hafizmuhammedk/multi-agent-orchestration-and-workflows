@@ -4,8 +4,8 @@ from dotenv import load_dotenv
 
 from langchain_google_genai import (
     GoogleGenerativeAIEmbeddings,
-    ChatGoogleGenerativeAI,
 )
+from langchain_groq import ChatGroq
 
 from langchain_pinecone import PineconeVectorStore
 from pinecone import Pinecone
@@ -55,9 +55,9 @@ def get_retriever(k=5, namespace: str | None = None):
 
 def get_llm():
 
-    return ChatGoogleGenerativeAI(
-        model="gemini-2.5-flash",
-        google_api_key=os.getenv("GOOGLE_API_KEY"),
+    return ChatGroq(
+        model=os.getenv("model"),
+        api_key=os.getenv("GROQ_API_KEY"),
         temperature=0,
     )
 

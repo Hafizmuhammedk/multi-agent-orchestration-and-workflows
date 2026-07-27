@@ -11,6 +11,13 @@ from app.tools.airtable_source import (
 logger = get_logger(__name__)
 
 _FEE_TABLES = ("Fees", "fees", "fee", "course_fees", "Course Fees")
+_ALL_FEES_RE = re.compile(
+    r"\b(all|every|available|list|show|share|tell|know|what)\b.*\b("
+    r"fee|fees|price|pricing|cost|tuition|payment|payments|plan|plans"
+    r")\b|\b(fee|fees|price|pricing|cost|tuition|payment|payments|plan|plans)"
+    r"\b.*\b(all|every|available|list|show|share)\b",
+    re.IGNORECASE,
+)
 
 
 def lookup_fee(course_name: str) -> str:
@@ -22,7 +29,7 @@ def lookup_fee(course_name: str) -> str:
         return airtable_result
 
     logger.warning("Airtable fee lookup unavailable for query=%r", query)
-    return "NOT_FOUND: Official fee information is unavailable in Airtable."
+    return "NOT_FOUND: Official fee information is currently unavailable."
 
 
 def _lookup_fee_from_airtable(query: str) -> str:
@@ -36,6 +43,7 @@ def _lookup_fee_from_airtable(query: str) -> str:
 
     matched_course = None
     matched_rows = []
+    all_fee_rows = []
     normalized_query = _course_key(query)
     has_fee_rows = False
 
@@ -48,6 +56,7 @@ def _lookup_fee_from_airtable(query: str) -> str:
         if not course_name_db or not fee:
             continue
         has_fee_rows = True
+        all_fee_rows.append((course_name_db, duration or "Duration not specified", fee))
 
         searchable = [course_name_db, *aliases]
         normalized_names = [_course_key(value) for value in searchable]
@@ -60,6 +69,10 @@ def _lookup_fee_from_airtable(query: str) -> str:
         logger.warning("Airtable fee table did not contain recognizable fee rows")
         return ""
 
+    if _is_all_fees_query(query):
+        logger.info("All-course fee information requested - %d row(s)", len(all_fee_rows))
+        return _format_all_fee_rows(all_fee_rows)
+
     if not matched_rows:
         logger.warning("No Airtable fee match found for query=%r", query)
         return "NOT_FOUND: No official fee information exists for this course name."
@@ -68,6 +81,23 @@ def _lookup_fee_from_airtable(query: str) -> str:
     lines = [f"Official fee information for {matched_course}:"]
     for duration, fee in sorted(matched_rows, key=lambda row: _duration_sort_key(row[0])):
         lines.append(f"- {duration}: {fee}")
+    return "\n".join(lines)
+
+
+def _is_all_fees_query(query: str) -> bool:
+    return bool(_ALL_FEES_RE.search(query))
+
+
+def _format_all_fee_rows(rows: list[tuple[str, str, str]]) -> str:
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    for course_name, duration, fee in rows:
+        grouped.setdefault(course_name, []).append((duration, fee))
+
+    lines = ["Official fee information for available courses:"]
+    for course_name in sorted(grouped):
+        lines.append(f"\n{course_name}:")
+        for duration, fee in sorted(grouped[course_name], key=lambda row: _duration_sort_key(row[0])):
+            lines.append(f"- {duration}: {fee}")
     return "\n".join(lines)
 
 
