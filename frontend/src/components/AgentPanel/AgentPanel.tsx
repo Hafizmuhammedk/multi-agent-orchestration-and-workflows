@@ -3,6 +3,7 @@ import type { AgentActivity, LiveAgent, RoutingPhase } from '../../types/agent'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ActivityTimeline } from './ActivityTimeline'
 import { AgentCard } from './AgentCard'
+import type { AgentVisualState } from './AgentStatus'
 
 interface AgentPanelProps {
   agents: LiveAgent[]
@@ -19,9 +20,17 @@ export function AgentPanel({
   phase,
   onClose,
 }: AgentPanelProps) {
+  const panelState: AgentVisualState =
+    phase === 'completed'
+      ? 'completed'
+      : phase === 'analyzing' || phase === 'thinking' || phase === 'responding'
+        ? 'active'
+        : 'idle'
+
   return (
     <div
-      className="flex h-full flex-col"
+      className="agent-state-scope flex h-full flex-col"
+      data-agent-state={panelState}
       style={{ background: 'var(--bg-surface)', borderLeft: '1px solid var(--border-default)' }}
     >
       {/* Panel header */}
@@ -32,11 +41,18 @@ export function AgentPanel({
         <div
           className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
           style={{
-            background: 'var(--accent-bg)',
-            border: '1px solid var(--border-default)',
+            background: 'var(--agent-state-glow)',
+            border: '1px solid var(--agent-state-border)',
+            transition: 'all 280ms ease',
           }}
         >
-          <AIBrainIcon size={16} style={{ color: 'var(--brand-icon)' }} />
+          <AIBrainIcon
+            size={16}
+            style={{
+              color: 'var(--agent-state-icon)',
+              transition: 'color 280ms ease',
+            }}
+          />
         </div>
         <div className="min-w-0 flex-1">
           <h2
@@ -79,19 +95,19 @@ export function AgentPanel({
           <div
             className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs"
             style={{
-              background: 'var(--accent-bg)',
-              border: '1px solid var(--border-default)',
-              color: 'var(--accent-bright)',
+              background: 'var(--agent-active-bg)',
+              border: '1px solid var(--agent-active-border)',
+              color: 'var(--agent-active-color)',
             }}
           >
             <span
-              className="blink-gold"
+              className="agent-active-pulse"
               style={{
                 display: 'inline-block',
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: 'var(--accent-main)',
+                background: 'var(--agent-active-color)',
                 flexShrink: 0,
               }}
             />

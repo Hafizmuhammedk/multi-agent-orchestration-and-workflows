@@ -64,6 +64,45 @@
   --amber-bright:      var(--accent-main);
   --amber-glow:        var(--accent-glow);
 
+  /* Dark-only agent state palette. Each card and all of its children consume
+     the same semantic variables, keeping state changes visually consistent. */
+  --agent-idle-color:       #b8aa9c;
+  --agent-idle-muted:       #8f8175;
+  --agent-idle-bg:          rgba(111, 98, 88, 0.12);
+  --agent-idle-border:      rgba(169, 149, 131, 0.22);
+  --agent-idle-glow:        rgba(169, 149, 131, 0.14);
+  --agent-idle-name:        var(--agent-idle-color);
+  --agent-idle-role:        var(--agent-idle-muted);
+  --agent-idle-icon:        var(--agent-idle-color);
+  --agent-idle-tag:         var(--agent-idle-color);
+  --agent-idle-status:      var(--agent-idle-color);
+  --agent-idle-edge:        var(--agent-idle-color);
+  --agent-idle-opacity:     0.78;
+  --agent-role-opacity:     1;
+  --agent-active-color:     #f2c45e;
+  --agent-active-muted:     #d9aa43;
+  --agent-active-bg:        rgba(242, 196, 94, 0.11);
+  --agent-active-border:    rgba(242, 196, 94, 0.52);
+  --agent-active-glow:      rgba(242, 196, 94, 0.22);
+  --agent-active-name:      var(--agent-active-color);
+  --agent-active-role:      var(--agent-active-muted);
+  --agent-active-icon:      var(--agent-active-color);
+  --agent-active-tag:       var(--agent-active-color);
+  --agent-active-status:    var(--agent-active-color);
+  --agent-active-responding-status: var(--agent-active-color);
+  --agent-active-edge:      var(--agent-active-color);
+  --agent-complete-color:   #63d28a;
+  --agent-complete-muted:   #4fbd76;
+  --agent-complete-bg:      rgba(99, 210, 138, 0.1);
+  --agent-complete-border:  rgba(99, 210, 138, 0.46);
+  --agent-complete-glow:    rgba(99, 210, 138, 0.18);
+  --agent-complete-name:    var(--agent-complete-color);
+  --agent-complete-role:    var(--agent-complete-muted);
+  --agent-complete-icon:    var(--agent-complete-color);
+  --agent-complete-tag:     var(--agent-complete-color);
+  --agent-complete-status:  var(--agent-complete-color);
+  --agent-complete-edge:    var(--agent-complete-color);
+
   /* Misc */
   --radius-card:       0.875rem;
   --shadow-card:       0 4px 24px rgba(0, 0, 0, 0.4);
@@ -118,6 +157,44 @@
   --green-glow:        rgba(22, 163, 74, 0.4);
   --amber-bright:      #d97706;
   --amber-glow:        rgba(217, 119, 6, 0.4);
+
+  /* Preserve the established light-theme card treatment. */
+  --agent-idle-color:       var(--text-primary);
+  --agent-idle-muted:       var(--text-secondary);
+  --agent-idle-bg:          var(--bg-container);
+  --agent-idle-border:      var(--border-subtle);
+  --agent-idle-glow:        transparent;
+  --agent-idle-name:        var(--text-primary);
+  --agent-idle-role:        var(--text-secondary);
+  --agent-idle-icon:        var(--text-secondary);
+  --agent-idle-tag:         var(--text-muted);
+  --agent-idle-status:      var(--text-muted);
+  --agent-idle-edge:        rgba(40, 60, 90, 0.5);
+  --agent-idle-opacity:     0.65;
+  --agent-role-opacity:     0.7;
+  --agent-active-color:     var(--amber-bright);
+  --agent-active-muted:     var(--amber-bright);
+  --agent-active-bg:        var(--accent-bg);
+  --agent-active-border:    var(--accent-border);
+  --agent-active-glow:      var(--accent-glow);
+  --agent-active-name:      var(--text-primary);
+  --agent-active-role:      var(--text-secondary);
+  --agent-active-icon:      var(--accent-bright);
+  --agent-active-tag:       var(--accent-bright);
+  --agent-active-status:    var(--amber-bright);
+  --agent-active-responding-status: var(--green-bright);
+  --agent-active-edge:      var(--amber-bright);
+  --agent-complete-color:   var(--green-bright);
+  --agent-complete-muted:   var(--green-bright);
+  --agent-complete-bg:      var(--accent-bg);
+  --agent-complete-border:  var(--accent-border);
+  --agent-complete-glow:    transparent;
+  --agent-complete-name:    var(--text-primary);
+  --agent-complete-role:    var(--text-secondary);
+  --agent-complete-icon:    var(--accent-bright);
+  --agent-complete-tag:     var(--accent-bright);
+  --agent-complete-status:  var(--green-bright);
+  --agent-complete-edge:    var(--green-bright);
 
   --shadow-card:       0 2px 16px rgba(0, 0, 0, 0.08);
   --shadow-glow:       0 0 20px rgba(160, 120, 40, 0.12);
@@ -192,6 +269,62 @@ button, input, textarea {
   box-shadow: 0 0 24px var(--accent-glow);
 }
 
+/* Backgrounds remain subtle while borders, text, icons and dots carry the
+   stronger state color. React only needs to update data-agent-state. */
+.agent-card,
+.agent-state-scope {
+  --agent-state-color: var(--agent-idle-color);
+  --agent-state-muted: var(--agent-idle-muted);
+  --agent-state-bg: var(--agent-idle-bg);
+  --agent-state-border: var(--agent-idle-border);
+  --agent-state-glow: var(--agent-idle-glow);
+  --agent-state-name: var(--agent-idle-name);
+  --agent-state-role: var(--agent-idle-role);
+  --agent-state-icon: var(--agent-idle-icon);
+  --agent-state-tag: var(--agent-idle-tag);
+  --agent-state-status: var(--agent-idle-status);
+  --agent-state-edge: var(--agent-idle-edge);
+}
+
+.agent-card {
+  background: var(--agent-state-bg);
+  border: 1px solid var(--agent-state-border);
+  border-left: 2px solid var(--agent-state-edge);
+  box-shadow: 0 4px 18px var(--agent-state-glow);
+  transition: background-color 280ms ease, border-color 280ms ease,
+    box-shadow 280ms ease, transform 280ms ease, opacity 280ms ease;
+}
+
+.agent-card[data-agent-state="active"],
+.agent-state-scope[data-agent-state="active"] {
+  --agent-state-color: var(--agent-active-color);
+  --agent-state-muted: var(--agent-active-muted);
+  --agent-state-bg: var(--agent-active-bg);
+  --agent-state-border: var(--agent-active-border);
+  --agent-state-glow: var(--agent-active-glow);
+  --agent-state-name: var(--agent-active-name);
+  --agent-state-role: var(--agent-active-role);
+  --agent-state-icon: var(--agent-active-icon);
+  --agent-state-tag: var(--agent-active-tag);
+  --agent-state-status: var(--agent-active-status);
+  --agent-state-edge: var(--agent-active-edge);
+}
+
+.agent-card[data-agent-state="completed"],
+.agent-state-scope[data-agent-state="completed"] {
+  --agent-state-color: var(--agent-complete-color);
+  --agent-state-muted: var(--agent-complete-muted);
+  --agent-state-bg: var(--agent-complete-bg);
+  --agent-state-border: var(--agent-complete-border);
+  --agent-state-glow: var(--agent-complete-glow);
+  --agent-state-name: var(--agent-complete-name);
+  --agent-state-role: var(--agent-complete-role);
+  --agent-state-icon: var(--agent-complete-icon);
+  --agent-state-tag: var(--agent-complete-tag);
+  --agent-state-status: var(--agent-complete-status);
+  --agent-state-edge: var(--agent-complete-edge);
+}
+
 /* =====================================================================
    KEYFRAME ANIMATIONS
    ===================================================================== */
@@ -229,6 +362,11 @@ button, input, textarea {
 @keyframes blink-green {
   0%, 100% { opacity: 1; box-shadow: 0 0 5px var(--green-glow), 0 0 10px var(--green-glow); }
   50%       { opacity: 0.45; box-shadow: none; }
+}
+
+@keyframes agent-active-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 5px var(--agent-active-glow), 0 0 10px var(--agent-active-glow); }
+  50%       { opacity: 0.35; box-shadow: none; }
 }
 
 /* Thinking dots bounce */
@@ -288,6 +426,10 @@ button, input, textarea {
 
 .blink-green {
   animation: blink-green 1.4s ease-in-out infinite;
+}
+
+.agent-active-pulse {
+  animation: agent-active-pulse 1.2s ease-in-out infinite;
 }
 
 .dot-1 { animation: dot-bounce 1.2s ease infinite 0s; }
