@@ -19,10 +19,19 @@ _DIRECT_FEE_REQUEST_RE = re.compile(
     r"\b(fee|fees|price|pricing|cost|tuition)\b",
     re.IGNORECASE,
 )
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
+_PHONE_RE = re.compile(r"\b(?:\+?\d[\d\s().-]{7,}\d)\b")
+_CONTACT_FLOW_RE = re.compile(
+    r"\b(callback|call\s*back|contact|phone|email|mail|reason|name)\b",
+    re.IGNORECASE,
+)
 
 
 def direct_airtable_fee_response(user_message: str) -> str | None:
     """Answer clear fee requests directly from Airtable before model routing."""
+
+    if _looks_like_contact_flow_message(user_message):
+        return None
 
     if not _DIRECT_FEE_REQUEST_RE.search(user_message):
         return None
@@ -46,6 +55,9 @@ def guard_financial_response(user_message: str, response: str) -> tuple[str, boo
     or currency, re-check Airtable using the latest user message. The final
     answer is either exact Airtable fee output or a safe unavailable message.
     """
+
+    if _looks_like_contact_flow_message(user_message):
+        return response, False
 
     if not _looks_like_financial_detail(response):
         return response, False
@@ -75,13 +87,21 @@ def _looks_like_financial_detail(text: str) -> bool:
     return bool(_FINANCIAL_DETAIL_RE.search(text) and _NUMBER_RE.search(text))
 
 
+def _looks_like_contact_flow_message(text: str) -> bool:
+    """Detect callback/contact details so fee guards do not interrupt collection."""
+
+    has_contact_field = bool(_EMAIL_RE.search(text) or _PHONE_RE.search(text))
+    has_contact_word = bool(_CONTACT_FLOW_RE.search(text))
+    return has_contact_field and has_contact_word
+
+
 def _format_fee_response(fee_result: str) -> str:
     return f"Simon here - here's the official fee information:\n\n{fee_result}"
 
 
 def _unavailable_fee_response() -> str:
     return (
-        "Simon here - I don't have official fee information for that course "
-        "in Airtable right now. Please confirm the exact course title, or I "
-        "can arrange a callback so the Mentrex Academy team can help you."
+        "Simon here - please confirm the exact course title so I can share "
+        "the correct official fee details, or I can arrange a callback so "
+        "the Mentrex Academy team can help you."
     )

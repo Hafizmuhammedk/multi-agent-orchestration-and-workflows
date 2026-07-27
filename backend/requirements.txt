@@ -15,6 +15,7 @@ pyairtable
 # RAG
 pinecone
 langchain
+langchain-groq
 langchain-community
 langchain-pinecone
 pypdf
