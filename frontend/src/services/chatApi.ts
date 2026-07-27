@@ -7,6 +7,7 @@ import type {
   ChatResponse,
   Conversation,
   Message,
+  RagAskResponse,
   RagUploadResponse,
 } from '../types/chat'
 
@@ -27,6 +28,7 @@ interface StreamEvent {
 
 interface StreamHandlers {
   onChunk: (chunk: string) => void
+  onAgent?: (agent: Agent) => void
 }
 
 function normalizeChatResponse(
@@ -126,11 +128,31 @@ export function uploadRagFile(
   })
 }
 
+export function askRagFile(
+  question: string,
+  conversationId: string,
+  k = 5,
+): Promise<RagAskResponse> {
+  return request(async () => {
+    const response = await api.post<RagAskResponse>('/rag/ask', {
+      question,
+      session_id: conversationId,
+      k,
+    })
+    const agent = resolveSpecialist(response.data.agent) ?? response.data.agent
+    return {
+      ...response.data,
+      agent,
+    }
+  })
+}
+
+
 
 export async function streamMessage(
   message: string,
   conversationId: string,
-  { onChunk }: StreamHandlers,
+  { onAgent, onChunk }: StreamHandlers,
 ): Promise<Agent> {
   try {
     const baseURL = api.defaults.baseURL ?? ''
@@ -186,7 +208,15 @@ export async function streamMessage(
       }
 
       if (event.chunk) onChunk(event.chunk)
-      if (event.agent) respondingAgent = resolveSpecialist(event.agent)
+      if (event.agent) {
+        const specialist = resolveSpecialist(event.agent)
+        if (specialist) {
+          respondingAgent = specialist
+          // Reuse the existing stream event to update the sidebar immediately;
+          // no polling or additional event listener is introduced.
+          onAgent?.(specialist)
+        }
+      }
     }
 
     while (true) {

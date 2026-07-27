@@ -2,9 +2,11 @@ import { Plus, Settings, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
+import { PdfUploadCard } from './PdfUploadCard'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
 import { UsageCard } from './UsageCard'
+import type { RagUploadResponse } from '../../types/chat'
 
 const pinnedChatsSessionKey = 'ai-assistant-pinned-chats'
 const favoriteChatsSessionKey = 'ai-assistant-favorite-chats'
@@ -25,6 +27,13 @@ interface SidebarProps {
   onChatRename: (chatId: string, title: string) => void
   onChatSelect: (chatId: string) => void
   onNewChat: () => void
+  uploadedPdf?: RagUploadResponse | null
+  isUploadingPdf?: boolean
+  pdfUploadProgress?: number
+  pdfUploadError?: string | null
+  onUploadPdf?: (file: File) => void
+  onRemovePdf?: () => void
+  onClearPdfError?: () => void
 }
 
 export function Sidebar({
@@ -35,6 +44,13 @@ export function Sidebar({
   onChatRename,
   onChatSelect,
   onNewChat,
+  uploadedPdf,
+  isUploadingPdf,
+  pdfUploadProgress,
+  pdfUploadError,
+  onUploadPdf,
+  onRemovePdf,
+  onClearPdfError,
 }: SidebarProps) {
   const [searchValue, setSearchValue] = useState('')
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null)
@@ -184,6 +200,17 @@ export function Sidebar({
       </button>
 
       <SidebarSearch onChange={setSearchValue} value={searchValue} />
+
+      <PdfUploadCard
+        error={pdfUploadError}
+        isUploading={isUploadingPdf}
+        onClearError={onClearPdfError}
+        onRemove={() => onRemovePdf?.()}
+        onUpload={(file) => onUploadPdf?.(file)}
+        progress={pdfUploadProgress}
+        uploadedPdf={uploadedPdf}
+      />
+
 
       {/* Chat history list */}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">

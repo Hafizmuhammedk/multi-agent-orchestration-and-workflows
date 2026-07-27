@@ -8,6 +8,7 @@ import { Sidebar, type ChatHistoryEntry } from '../components/Sidebar'
 import { ChatLayout } from '../layouts/ChatLayout'
 import { useMockAgentRouting } from '../hooks/useMockAgentRouting'
 import {
+  askRagFile,
   createConversation,
   deleteConversation,
   getConversation,
@@ -21,13 +22,19 @@ import type {
   Agent,
   Message,
   Conversation,
-  UploadedAttachment,
+  RagUploadResponse,
 } from '../types/chat'
 
 const defaultAgent: Agent = {
   id: 'web-mentor',
   name: 'Ethan',
   role: 'AI & Web Mentor',
+}
+
+const ethanRagAgent: Agent = {
+  id: 'web-mentor',
+  name: 'Ethan',
+  role: 'PDF RAG Agent',
 }
 
 const sidebarSessionKey = 'ai-assistant-sidebar-open'
@@ -79,8 +86,16 @@ function friendlyError(error: unknown): string {
   return apiError.message || 'The assistant is unavailable. Please try again.'
 }
 
-function attachmentReference(attachment: UploadedAttachment) {
-  return `Uploaded file available in this conversation: ${attachment.fileName}`
+function isPdfRelatedQuestion(prompt: string, hasPdf: boolean): boolean {
+  if (!hasPdf) return false
+
+  const normalized = prompt.toLowerCase()
+  const isFeeQuery = /\b(fee|fees|emi|cost|price|pricing|scholarship|payment)\b/i.test(normalized)
+  const isAdmissionQuery = /\b(admission|admissions|apply|enroll|enrollment|registration)\b/i.test(normalized)
+
+  if (isFeeQuery || isAdmissionQuery) return false
+
+  return true
 }
 
 export function ChatPage() {
@@ -101,6 +116,13 @@ export function ChatPage() {
   const [waitingForFirstChunkIds, setWaitingForFirstChunkIds] = useState<string[]>(
     [],
   )
+
+  // PDF Upload & RAG State
+  const [uploadedPdfs, setUploadedPdfs] = useState<Record<string, RagUploadResponse>>({})
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false)
+  const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
+  const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
+
   const inputRef = useRef<ChatInputHandle>(null)
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
@@ -110,6 +132,7 @@ export function ChatPage() {
     activities,
     phase: routingPhase,
     startRouting,
+    markAgentActive,
     markResponseComplete,
   } = useMockAgentRouting()
 
@@ -204,6 +227,115 @@ export function ChatPage() {
     )
   }
 
+  const handleUploadPdf = async (file: File) => {
+    if (!activeConversation) return
+    setIsUploadingPdf(true)
+    setPdfUploadProgress(0)
+    setPdfUploadError(null)
+
+    try {
+      const response = await uploadRagFile(
+        file,
+        activeConversation.id,
+        (progress) => setPdfUploadProgress(progress),
+      )
+      setUploadedPdfs((current) => ({
+        ...current,
+        [activeConversation.id]: response,
+      }))
+      markAgentActive(ethanRagAgent)
+    } catch (error: unknown) {
+      setPdfUploadError(friendlyError(error))
+    } finally {
+      setIsUploadingPdf(false)
+    }
+  }
+
+  const handleRemovePdf = () => {
+    if (!activeConversation) return
+    setUploadedPdfs((current) => {
+      const next = { ...current }
+      delete next[activeConversation.id]
+      return next
+    })
+    setPdfUploadError(null)
+  }
+
+  const requestEthanRag = async (
+    conversationId: string,
+    prompt: string,
+    messageToReplaceId?: string,
+  ) => {
+    const assistantMessageId = messageToReplaceId ?? createId('assistant')
+    const streamedMessage: Message = {
+      id: assistantMessageId,
+      role: 'assistant',
+      content: '',
+      timestamp: new Date().toISOString(),
+      agent: ethanRagAgent,
+      streaming: true,
+    }
+
+    startRouting(prompt)
+    markAgentActive(ethanRagAgent)
+    setTypingConversationIds((current) => [...current, conversationId])
+    setWaitingForFirstChunkIds((current) => [...current, conversationId])
+
+    updateConversation(conversationId, (conversation) => ({
+      ...conversation,
+      messages: messageToReplaceId
+        ? conversation.messages.map((message) =>
+            message.id === messageToReplaceId ? streamedMessage : message,
+          )
+        : [...conversation.messages, streamedMessage],
+    }))
+
+    try {
+      const ragResponse = await askRagFile(prompt, conversationId)
+
+      updateConversation(conversationId, (conversation) => ({
+        ...conversation,
+        specialist: ragResponse.agent || ethanRagAgent,
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                content: ragResponse.answer,
+                agent: ragResponse.agent || ethanRagAgent,
+                streaming: false,
+              }
+            : message,
+        ),
+      }))
+      markResponseComplete(ragResponse.agent || ethanRagAgent)
+    } catch (error: unknown) {
+      const errorMessage = `${friendlyError(error)}\n\nUse the retry button below to try again.`
+      updateConversation(conversationId, (conversation) => ({
+        ...conversation,
+        messages: conversation.messages.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                content: message.content
+                  ? `${message.content}\n\n${errorMessage}`
+                  : errorMessage,
+                agent: ethanRagAgent,
+                streaming: false,
+              }
+            : message,
+        ),
+      }))
+      markResponseComplete(null)
+    } finally {
+      setTypingConversationIds((current) =>
+        current.filter((id) => id !== conversationId),
+      )
+      setWaitingForFirstChunkIds((current) =>
+        current.filter((id) => id !== conversationId),
+      )
+    }
+  }
+
   const requestAssistant = async (
     conversationId: string,
     prompt: string,
@@ -234,6 +366,7 @@ export function ChatPage() {
 
     try {
       respondingAgent = await streamMessage(prompt, conversationId, {
+        onAgent: markAgentActive,
         onChunk: (chunk) => {
           flushSync(() => {
             setWaitingForFirstChunkIds((current) =>
@@ -288,60 +421,34 @@ export function ChatPage() {
     }
   }
 
-  const handleUploadFile = async (
-    file: File,
-    onProgress: (progress: number) => void,
-  ): Promise<UploadedAttachment> => {
-    if (!activeConversation) {
-      throw {
-        message: 'Start a chat before uploading a file.',
-        retryable: false,
-      } satisfies APIError
-    }
-
-    const response = await uploadRagFile(file, activeConversation.id, onProgress)
-
-    return {
-      id: createId('attachment'),
-      fileName: response.file_name,
-      originalName: file.name,
-      mimeType: file.type,
-      size: file.size,
-      uploadedAt: new Date().toISOString(),
-      response,
-    }
-  }
-
-  const handleSendMessage = (
-    message: string,
-    attachments: UploadedAttachment[] = [],
-  ) => {
+  const handleSendMessage = (message: string) => {
     if (!activeConversation || isStreaming) return
 
-    // Keep file references out of the visible bubble; append them only to the
-    // backend prompt after the user explicitly presses Enter/send.
-    const backendAttachmentText = attachments
-      .map((attachment) => attachmentReference(attachment))
-      .join('\n')
-    const backendPrompt = [message, backendAttachmentText].filter(Boolean).join('\n\n')
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
       content: message,
       timestamp: new Date().toISOString(),
-      attachments,
     }
 
     updateConversation(activeConversation.id, (conversation) => ({
       ...conversation,
       title:
         conversation.messages.length === 0
-          ? createConversationTitle(message || attachments[0]?.fileName || '')
+          ? createConversationTitle(message)
           : conversation.title,
       messages: [...conversation.messages, userMessage],
     }))
     setInputValue('')
-    void requestAssistant(activeConversation.id, backendPrompt)
+
+    const activePdf = uploadedPdfs[activeConversation.id]
+    const shouldRouteToEthan = isPdfRelatedQuestion(message, Boolean(activePdf))
+
+    if (shouldRouteToEthan) {
+      void requestEthanRag(activeConversation.id, message)
+    } else {
+      void requestAssistant(activeConversation.id, message)
+    }
   }
 
   const handleNewChat = async () => {
@@ -408,11 +515,24 @@ export function ChatPage() {
       .reverse()
       .find((message) => message.role === 'user')
     if (previousUserMessage) {
-      void requestAssistant(
-        activeConversation.id,
+      const activePdf = uploadedPdfs[activeConversation.id]
+      const shouldRouteToEthan = isPdfRelatedQuestion(
         previousUserMessage.content,
-        messageId,
+        Boolean(activePdf),
       )
+      if (shouldRouteToEthan) {
+        void requestEthanRag(
+          activeConversation.id,
+          previousUserMessage.content,
+          messageId,
+        )
+      } else {
+        void requestAssistant(
+          activeConversation.id,
+          previousUserMessage.content,
+          messageId,
+        )
+      }
     }
   }
 
@@ -443,7 +563,6 @@ export function ChatPage() {
           key={activeConversation.id}
           onChange={setInputValue}
           onSend={handleSendMessage}
-          onUploadFile={handleUploadFile}
           ref={inputRef}
           value={inputValue}
         />
@@ -497,11 +616,18 @@ export function ChatPage() {
         <Sidebar
           activeChatId={activeConversation.id}
           chats={historyEntries}
+          isUploadingPdf={isUploadingPdf}
           onChatDelete={(id) => void handleDeleteChat(id)}
           onChatRename={(id, title) => void handleRenameChat(id, title)}
           onChatSelect={(id) => void handleChatSelect(id)}
+          onClearPdfError={() => setPdfUploadError(null)}
           onClose={() => setIsMobileSidebarOpen(false)}
           onNewChat={() => void handleNewChat()}
+          onRemovePdf={handleRemovePdf}
+          onUploadPdf={(file) => void handleUploadPdf(file)}
+          pdfUploadError={pdfUploadError}
+          pdfUploadProgress={pdfUploadProgress}
+          uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
         />
       }
     >

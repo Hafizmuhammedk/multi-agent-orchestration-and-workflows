@@ -79,6 +79,20 @@ export function useMockAgentRouting() {
     [clearTimers, setAgentStatus, updatePhase],
   )
 
+  const markAgentActive = useCallback(
+    (respondingAgent: Agent | string) => {
+      const specialist = resolveSpecialist(respondingAgent)
+      if (!specialist) return
+
+      // The specialist identity already arrives through the current chat stream.
+      // Propagating it here makes the existing state recolor the card in real time.
+      setActiveAgentId(specialist.id)
+      setAgentStatus(specialist.id, 'responding')
+      updatePhase('responding')
+    },
+    [setAgentStatus, updatePhase],
+  )
+
   const markResponseComplete = useCallback(
     (respondingAgent: Agent | string | null) => {
       clearTimers()
@@ -108,6 +122,7 @@ export function useMockAgentRouting() {
     activities,
     phase,
     startRouting,
+    markAgentActive,
     markResponseComplete,
   }
 }

@@ -51,6 +51,13 @@ export interface RagUploadResponse {
   chunks: number
 }
 
+export interface RagAskResponse {
+  answer: string
+  session_id: string
+  agent: Agent
+}
+
+
 export interface UploadedAttachment {
   id: string
   fileName: string
