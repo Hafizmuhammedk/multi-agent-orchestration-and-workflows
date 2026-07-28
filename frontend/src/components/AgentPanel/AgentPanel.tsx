@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { FileUp, X } from 'lucide-react'
 import type { AgentActivity, LiveAgent, RoutingPhase } from '../../types/agent'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ActivityTimeline } from './ActivityTimeline'
@@ -10,6 +10,7 @@ interface AgentPanelProps {
   activeAgentId: string | null
   activities: AgentActivity[]
   phase: RoutingPhase
+  isEthanUploading?: boolean
   onClose?: () => void
 }
 
@@ -18,6 +19,7 @@ export function AgentPanel({
   activeAgentId,
   activities,
   phase,
+  isEthanUploading = false,
   onClose,
 }: AgentPanelProps) {
   const panelState: AgentVisualState =
@@ -91,7 +93,33 @@ export function AgentPanel({
 
       {/* Scrollable agent list */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-        {phase === 'analyzing' ? (
+        {isEthanUploading ? (
+          <div
+            className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs"
+            style={{
+              background: 'rgba(251, 191, 36, 0.08)',
+              border: '1px solid rgba(251, 191, 36, 0.25)',
+              color: 'rgba(251, 191, 36, 0.9)',
+            }}
+          >
+            <FileUp
+              className="size-3.5 shrink-0"
+              style={{ flexShrink: 0 }}
+            />
+            <span className="flex-1">Indexing PDF for Ethan...</span>
+            <span
+              className="agent-active-pulse"
+              style={{
+                display: 'inline-block',
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: 'rgba(251, 191, 36, 0.9)',
+                flexShrink: 0,
+              }}
+            />
+          </div>
+        ) : phase === 'analyzing' ? (
           <div
             className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs"
             style={{

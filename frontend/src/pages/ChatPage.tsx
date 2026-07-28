@@ -7,6 +7,7 @@ import { MessageList } from '../components/MessageList'
 import { Sidebar, type ChatHistoryEntry } from '../components/Sidebar'
 import { ChatLayout } from '../layouts/ChatLayout'
 import { useMockAgentRouting } from '../hooks/useMockAgentRouting'
+import { useTokenTracker } from '../hooks/useTokenTracker'
 import {
   askRagFile,
   createConversation,
@@ -14,6 +15,7 @@ import {
   getConversation,
   getHistory,
   renameConversation,
+  sendMessage as sendChatMessage,
   streamMessage,
   uploadRagFile,
 } from '../services/chatApi'
@@ -27,7 +29,7 @@ import type {
 
 const defaultAgent: Agent = {
   id: 'web-mentor',
-  name: 'Ethan',
+  name: 'your agent',
   role: 'AI & Web Mentor',
 }
 
@@ -116,6 +118,20 @@ export function ChatPage() {
   const [waitingForFirstChunkIds, setWaitingForFirstChunkIds] = useState<string[]>(
     [],
   )
+
+  // Token Tracking & Depletion State
+  const {
+    tokensRemaining,
+    tokensUsed,
+    maxTokens,
+    consumeTokens,
+    isLimitReached,
+  } = useTokenTracker(10000)
+  const [isDepletingTokens, setIsDepletingTokens] = useState(false)
+
+  // Isolated Sidebar Agent State
+  const [isSidebarAgentQuerying, setIsSidebarAgentQuerying] = useState(false)
+  const [sidebarAgentResponse, setSidebarAgentResponse] = useState<string | null>(null)
 
   // PDF Upload & RAG State
   const [uploadedPdfs, setUploadedPdfs] = useState<Record<string, RagUploadResponse>>({})
@@ -233,6 +249,12 @@ export function ChatPage() {
     setPdfUploadProgress(0)
     setPdfUploadError(null)
 
+    // Deduct tokens for file ingestion (e.g. 50 tokens for processing)
+    consumeTokens(50)
+
+    startRouting(`Indexing ${file.name}`)
+    markAgentActive(ethanRagAgent)
+
     try {
       const response = await uploadRagFile(
         file,
@@ -243,9 +265,10 @@ export function ChatPage() {
         ...current,
         [activeConversation.id]: response,
       }))
-      markAgentActive(ethanRagAgent)
+      markResponseComplete(ethanRagAgent)
     } catch (error: unknown) {
       setPdfUploadError(friendlyError(error))
+      markResponseComplete(null)
     } finally {
       setIsUploadingPdf(false)
     }
@@ -259,6 +282,42 @@ export function ChatPage() {
       return next
     })
     setPdfUploadError(null)
+  }
+
+  // Handler for Isolated Sidebar Agent Input
+  const handleSidebarAgentQuery = async (query: string) => {
+    if (!activeConversation || isSidebarAgentQuerying || isLimitReached) return
+
+    setIsSidebarAgentQuerying(true)
+    setIsDepletingTokens(true)
+
+    // Consume initial query tokens
+    const initialPromptTokens = Math.max(2, Math.ceil(query.length / 4))
+    consumeTokens(initialPromptTokens)
+
+    try {
+      const activePdf = uploadedPdfs[activeConversation.id]
+      let answer = ''
+
+      if (activePdf) {
+        const ragRes = await askRagFile(query, activeConversation.id)
+        answer = ragRes.answer
+      } else {
+        const chatRes = await sendChatMessage(query, activeConversation.id)
+        answer = chatRes.response
+      }
+
+      setSidebarAgentResponse(answer)
+
+      // Consume tokens for response length live
+      const responseTokens = Math.max(5, Math.ceil(answer.length / 4))
+      consumeTokens(responseTokens)
+    } catch (error: unknown) {
+      setSidebarAgentResponse(friendlyError(error))
+    } finally {
+      setIsSidebarAgentQuerying(false)
+      setIsDepletingTokens(false)
+    }
   }
 
   const requestEthanRag = async (
@@ -280,6 +339,10 @@ export function ChatPage() {
     markAgentActive(ethanRagAgent)
     setTypingConversationIds((current) => [...current, conversationId])
     setWaitingForFirstChunkIds((current) => [...current, conversationId])
+    setIsDepletingTokens(true)
+
+    // Consume initial prompt tokens
+    consumeTokens(Math.max(2, Math.ceil(prompt.length / 4)))
 
     updateConversation(conversationId, (conversation) => ({
       ...conversation,
@@ -292,6 +355,10 @@ export function ChatPage() {
 
     try {
       const ragResponse = await askRagFile(prompt, conversationId)
+
+      // Deplete tokens live based on response length
+      const answerTokens = Math.max(10, Math.ceil(ragResponse.answer.length / 4))
+      consumeTokens(answerTokens)
 
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
@@ -327,6 +394,7 @@ export function ChatPage() {
       }))
       markResponseComplete(null)
     } finally {
+      setIsDepletingTokens(false)
       setTypingConversationIds((current) =>
         current.filter((id) => id !== conversationId),
       )
@@ -355,6 +423,11 @@ export function ChatPage() {
     startRouting(prompt)
     setTypingConversationIds((current) => [...current, conversationId])
     setWaitingForFirstChunkIds((current) => [...current, conversationId])
+    setIsDepletingTokens(true)
+
+    // Consume prompt tokens
+    consumeTokens(Math.max(2, Math.ceil(prompt.length / 4)))
+
     updateConversation(conversationId, (conversation) => ({
       ...conversation,
       messages: messageToReplaceId
@@ -368,6 +441,10 @@ export function ChatPage() {
       respondingAgent = await streamMessage(prompt, conversationId, {
         onAgent: markAgentActive,
         onChunk: (chunk) => {
+          // Real-time token depletion on each streaming chunk
+          const chunkTokens = Math.max(1, Math.ceil(chunk.length / 4))
+          consumeTokens(chunkTokens)
+
           flushSync(() => {
             setWaitingForFirstChunkIds((current) =>
               current.filter((id) => id !== conversationId),
@@ -411,6 +488,7 @@ export function ChatPage() {
         ),
       }))
     } finally {
+      setIsDepletingTokens(false)
       markResponseComplete(respondingAgent)
       setTypingConversationIds((current) =>
         current.filter((id) => id !== conversationId),
@@ -422,7 +500,7 @@ export function ChatPage() {
   }
 
   const handleSendMessage = (message: string) => {
-    if (!activeConversation || isStreaming) return
+    if (!activeConversation || isStreaming || isLimitReached) return
 
     const userMessage: Message = {
       id: createId('user'),
@@ -506,7 +584,7 @@ export function ChatPage() {
   }
 
   const handleRegenerate = (messageId: string) => {
-    if (!activeConversation || isStreaming) return
+    if (!activeConversation || isStreaming || isLimitReached) return
     const messageIndex = activeConversation.messages.findIndex(
       (message) => message.id === messageId,
     )
@@ -563,13 +641,14 @@ export function ChatPage() {
           activeAgentId={activeAgent?.id ?? null}
           activities={activities}
           agents={displayedAgents}
+          isEthanUploading={isUploadingPdf}
           onClose={() => setIsMobileAgentPanelOpen(false)}
           phase={routingPhase}
         />
       }
       composer={
         <ChatInput
-          disabled={isStreaming}
+          disabled={isStreaming || isLimitReached}
           key={activeConversation.id}
           onChange={setInputValue}
           onSend={handleSendMessage}
@@ -626,7 +705,11 @@ export function ChatPage() {
         <Sidebar
           activeChatId={activeConversation.id}
           chats={historyEntries}
+          isDepletingTokens={isDepletingTokens}
+          isLimitReached={isLimitReached}
+          isSidebarAgentQuerying={isSidebarAgentQuerying}
           isUploadingPdf={isUploadingPdf}
+          maxTokens={maxTokens}
           onChatDelete={(id) => void handleDeleteChat(id)}
           onChatRename={(id, title) => void handleRenameChat(id, title)}
           onChatSelect={(id) => void handleChatSelect(id)}
@@ -634,9 +717,13 @@ export function ChatPage() {
           onClose={() => setIsMobileSidebarOpen(false)}
           onNewChat={() => void handleNewChat()}
           onRemovePdf={handleRemovePdf}
+          onSidebarAgentQuery={handleSidebarAgentQuery}
           onUploadPdf={(file) => void handleUploadPdf(file)}
           pdfUploadError={pdfUploadError}
           pdfUploadProgress={pdfUploadProgress}
+          sidebarAgentResponse={sidebarAgentResponse}
+          tokensRemaining={tokensRemaining}
+          tokensUsed={tokensUsed}
           uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
         />
       }
