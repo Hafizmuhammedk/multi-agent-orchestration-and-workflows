@@ -1,48 +1,73 @@
 # Mentrex Academy Multi-Agent AI Assistant
 
-Full-stack AI chat platform for Mentrex Academy. The app combines a React/Vite
-frontend with a FastAPI backend powered by an Agno multi-agent team.
+> A full-stack student support assistant that routes every message to the right specialist: course guidance, finance support, or PDF-grounded answers.
 
-The assistant routes each student message to the right specialist:
+```text
+React + Vite frontend
+FastAPI backend
+Agno multi-agent router
+Airtable course and fee data
+Pinecone PDF RAG
+Groq answer generation
+```
 
-- **Alex** - Course Advisor for courses, syllabus, admissions, batches, certifications, and learning paths.
-- **Simon** - Financial Manager for fees, duration, payment plans, discounts, refunds, and callback/contact requests.
-- **Ethan** - PDF RAG Agent for questions answered only from uploaded PDFs.
+## At A Glance
 
-## Features
+| Area | What It Does |
+| --- | --- |
+| Smart routing | Sends each student message to the best specialist automatically. |
+| Course support | Alex answers course, syllabus, batch, certification, and admission questions. |
+| Finance support | Simon answers fee, duration, EMI, discount, refund, and callback questions. |
+| PDF RAG | Ethan answers only from uploaded PDFs using Pinecone retrieval. |
+| Streaming chat | `/chat/stream` returns Server-Sent Events for a live chat feel. |
+| Conversation history | SQLite stores conversations and messages locally. |
+| Upload flow | PDFs can be uploaded, chunked, embedded, and indexed per session. |
 
-- Multi-agent routing with shared conversation history.
-- Streaming chat responses with final selected-agent metadata.
-- Conversation CRUD stored in SQLite.
-- Airtable-backed course and fee lookups.
-- Simon fee guard that prevents invented financial figures.
-- Callback/contact request collection and Gmail-based submission.
-- PDF upload and question answering through Pinecone-backed RAG.
-- React dashboard with live specialist status, message history, and PDF upload support.
+## Specialists
 
-## Tech Stack
+| Agent | Role | Handles |
+| --- | --- | --- |
+| **Alex** | Course Advisor | Courses, syllabus, admissions, batches, certifications, career guidance, learning paths |
+| **Simon** | Financial Manager | Fees, duration, payment plans, EMI, discounts, refunds, callback/contact requests |
+| **Ethan** | PDF RAG Agent | Questions answered only from uploaded PDF content |
 
-**Backend**
+## Feature Highlights
 
-- FastAPI
-- Agno agents and teams
-- Groq chat models
-- Google Gemini embeddings for RAG vectors
-- Pinecone vector database
-- LangChain integrations
-- Airtable via `pyairtable`
-- SQLite runtime storage
-- Gmail tools for confirmed contact requests
+- Session-aware multi-agent conversations.
+- Final response metadata showing which specialist answered.
+- Direct all-fees support for questions like "What should I know about course fees and payment plans?"
+- Simon fee guard to prevent guessed or invented financial figures.
+- Contact request flow with name, phone, email, reason, and explicit confirmation.
+- Airtable-backed course and fee tools.
+- PDF upload, Pinecone indexing, and PDF-only question answering.
+- Groq chat models for agents and RAG answer generation.
+- Gemini embeddings for Pinecone vector search.
+- React dashboard with live specialist status and chat history.
 
-**Frontend**
+## Architecture
 
-- React
-- TypeScript
-- Vite
-- Axios
-- Framer Motion
-- Lucide icons
-- React Markdown
+```text
+Student
+  |
+  v
+React Frontend
+  |
+  v
+FastAPI Backend
+  |
+  v
+Agno Team Router
+  |--------------------|--------------------|
+  v                    v                    v
+Alex                 Simon                Ethan
+Course Advisor       Finance Manager      PDF RAG Agent
+  |                    |                    |
+  v                    v                    v
+Airtable Courses     Airtable Fees        Pinecone PDF Context
+                                           |
+                                           v
+                                      Groq Answer
+```
 
 ## Repository Structure
 
@@ -52,14 +77,14 @@ The assistant routes each student message to the right specialist:
 |   |-- app/
 |   |   |-- agents/       # Alex, Simon, Ethan factories
 |   |   |-- core/         # logger, paths, event helpers
-|   |   |-- prompts/      # agent and router system prompts
+|   |   |-- prompts/      # specialist and router prompts
 |   |   |-- rag/          # PDF ingest and RAG inference
-|   |   |-- schemas/      # Pydantic API models
+|   |   |-- schemas/      # Pydantic request/response models
 |   |   |-- services/     # AI service and conversation store
 |   |   |-- tools/        # Airtable, fee, course, and guard tools
-|   |   `-- main.py       # FastAPI app
-|   |-- main.py           # compatibility wrapper for uvicorn main:app
-|   |-- orchestrator.py   # compatibility wrapper for terminal chat
+|   |   `-- main.py       # FastAPI application
+|   |-- main.py           # wrapper for uvicorn main:app
+|   |-- orchestrator.py   # wrapper for terminal chat
 |   `-- requirements.txt
 |-- frontend/
 |   |-- src/
@@ -68,20 +93,29 @@ The assistant routes each student message to the right specialist:
 `-- README.md
 ```
 
-## Prerequisites
+## Tech Stack
 
-- Python 3.11+ recommended
-- Node.js 20+ recommended
-- Groq API key
-- Airtable token/base for course and fee records
-- Pinecone API key and index for PDF RAG
-- Google API key for Gemini embeddings
-- Gmail OAuth credentials if contact request sending is enabled
+| Layer | Tools |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Axios, Framer Motion, Lucide React, React Markdown |
+| API | FastAPI, Pydantic, Server-Sent Events |
+| Agents | Agno Team, Agno Agents, Groq |
+| Data | SQLite, Airtable, Pinecone |
+| RAG | LangChain, Pinecone, Gemini embeddings, Groq generation |
+| Integrations | Gmail tools, Airtable API |
 
-## Environment Variables
+## Quick Start
 
-Create a `.env` file at the project root or backend runtime environment.
-Do not commit real secrets.
+### 1. Clone And Enter The Project
+
+```bash
+git clone https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows.git
+cd multi-agent-orchestration-and-workflows
+```
+
+### 2. Configure Environment
+
+Create a `.env` file at the project root or in the backend runtime environment.
 
 ```env
 GROQ_API_KEY=
@@ -100,23 +134,19 @@ RAG_DEFAULT_NAMESPACE=default
 CONTACT_REQUEST_TO_EMAIL=
 ```
 
-Notes:
+Important notes:
 
-- `model` is the Groq chat model used by the agents and RAG answer generation.
+- `model` is the Groq chat model used by agents and RAG answer generation.
 - `GOOGLE_API_KEY` is used for `models/gemini-embedding-001` embeddings.
-- `index_name` is the Pinecone index name currently used by the RAG modules.
-- Gmail requires `credentials.json` and `token.json` in `backend/` for the configured Gmail tool flow.
+- `index_name` is the Pinecone index name used by the RAG modules.
+- Gmail contact sending expects `backend/credentials.json` and `backend/token.json`.
 
-## Backend Setup
-
-From the repository root:
+### 3. Start The Backend
 
 ```bash
 cd backend
 python -m venv .venv
 ```
-
-Activate the environment.
 
 Windows PowerShell:
 
@@ -130,27 +160,21 @@ Install dependencies:
 python -m pip install -r requirements.txt
 ```
 
-Run the API:
+Run FastAPI:
 
 ```bash
 uvicorn main:app --reload --port 8000
 ```
 
-Open the API docs:
+Open API docs:
 
 ```text
 http://localhost:8000/docs
 ```
 
-Run terminal chat:
+### 4. Start The Frontend
 
-```bash
-python orchestrator.py
-```
-
-## Frontend Setup
-
-From the repository root:
+Open a second terminal:
 
 ```bash
 cd frontend
@@ -164,19 +188,7 @@ Open the app:
 http://localhost:5173
 ```
 
-Build for production:
-
-```bash
-npm run build
-```
-
-Preview a production build:
-
-```bash
-npm run preview
-```
-
-## API Overview
+## API Reference
 
 ### Health
 
@@ -200,7 +212,12 @@ Content-Type: application/json
 }
 ```
 
-Returns the assistant response, selected agent, session id, and stored assistant message.
+Returns:
+
+- assistant response
+- selected agent
+- session id
+- stored assistant message
 
 ### Streaming Chat
 
@@ -209,7 +226,7 @@ POST /chat/stream
 Content-Type: application/json
 ```
 
-Streams Server-Sent Events:
+Server-Sent Event format:
 
 ```text
 data: {"chunk":"...", "agent": null}
@@ -218,17 +235,15 @@ data: {"chunk":"", "agent": {"id":"financial-manager","name":"Simon","role":"Fin
 
 ### Conversations
 
-```http
-GET /conversations
-POST /conversations
-GET /conversations/{conversation_id}
-PATCH /conversations/{conversation_id}
-DELETE /conversations/{conversation_id}
-```
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/conversations` | List conversations |
+| POST | `/conversations` | Create a conversation |
+| GET | `/conversations/{conversation_id}` | Get one conversation |
+| PATCH | `/conversations/{conversation_id}` | Rename a conversation |
+| DELETE | `/conversations/{conversation_id}` | Delete a conversation |
 
-Conversation data is stored locally in SQLite under `backend/tmp/`.
-
-### PDF RAG Upload
+### Upload A PDF For Ethan
 
 ```http
 POST /rag/upload
@@ -237,15 +252,17 @@ Content-Type: multipart/form-data
 
 Fields:
 
-- `file` - PDF file
-- `session_id` - conversation/session namespace, defaults to `default`
+| Field | Type | Description |
+| --- | --- | --- |
+| `file` | PDF | File to index |
+| `session_id` | string | Conversation namespace, defaults to `default` |
 
-Response:
+Example response:
 
 ```json
 {
   "status": "indexed",
-  "file_name": "example.pdf",
+  "file_name": "curriculum.pdf",
   "session_id": "default",
   "namespace": "default",
   "pages": 4,
@@ -253,9 +270,7 @@ Response:
 }
 ```
 
-Uploaded PDFs are saved under `backend/tmp/rag_uploads/` and indexed into Pinecone using the session id as the namespace.
-
-### Direct PDF Question
+### Ask A PDF Question Directly
 
 ```http
 POST /rag/ask
@@ -270,56 +285,81 @@ Content-Type: application/json
 }
 ```
 
-Returns Ethan's answer from the indexed PDF context only.
+Returns Ethan's answer from indexed PDF context only.
 
-## Agent Behavior
+## Agent Rules
 
 ### Alex
 
-Alex handles course and admissions topics. Course information is read from Airtable-backed tools.
+Alex handles course and admission topics. He uses Airtable-backed course tools for official course information.
+
+Best for:
+
+- available courses
+- syllabus
+- batch schedules
+- certifications
+- admission guidance
+- learning paths
 
 ### Simon
 
-Simon handles financial topics. Simon must use the official fee lookup before giving fees, durations, or payment details.
+Simon handles finance topics and must use official fee lookup data before giving financial details.
+
+Best for:
+
+- all course fees
+- one course fee
+- duration
+- EMI and payment plans
+- discounts
+- refunds
+- callback/contact requests
 
 Simon supports broad questions such as:
 
-- "What should I know about course fees and payment plans?"
-- "Show all course fees"
-- "What are the available prices?"
+```text
+What should I know about course fees and payment plans?
+Show all course fees.
+What are the available prices?
+```
 
-For callback/contact requests, Simon collects:
+For contact requests, Simon collects:
 
 1. Full name
 2. Phone number
 3. Email address
 4. Reason for contact
 
-Simon only submits the request after explicit confirmation.
+He submits only after explicit confirmation.
 
 ### Ethan
 
-Ethan answers questions from uploaded PDFs only. If the answer is not in the retrieved PDF context, Ethan should say that he does not know.
+Ethan answers only from uploaded PDF content.
 
 RAG flow:
 
-1. Upload PDF through `/rag/upload`.
-2. PDF pages are split into chunks.
+1. PDF is uploaded with `/rag/upload`.
+2. Pages are split into chunks.
 3. Chunks are embedded with Gemini embeddings.
 4. Vectors are stored in Pinecone.
-5. Ethan retrieves relevant chunks and answers using Groq.
+5. Ethan retrieves relevant chunks.
+6. Groq generates the final grounded answer.
 
-## Runtime Data
+If the PDF context does not contain the answer, Ethan should say he does not know.
 
-Generated runtime data is stored under `backend/tmp/`:
+## Runtime Files
 
-- `agent.db` - Agno agent/team history
-- `conversations.db` - frontend conversation history
-- `rag_uploads/` - uploaded PDF files
+Generated runtime data lives in `backend/tmp/`.
 
-Logs are written under `backend/logs/`.
+| Path | Purpose |
+| --- | --- |
+| `backend/tmp/agent.db` | Agno team and agent history |
+| `backend/tmp/conversations.db` | Frontend conversation history |
+| `backend/tmp/rag_uploads/` | Uploaded PDF files |
+| `backend/logs/` | Backend logs |
 
-## Development Checks
+## Development Commands
 
 Backend syntax check:
 
@@ -341,18 +381,25 @@ cd frontend
 npm run build
 ```
 
+Terminal chat:
+
+```bash
+cd backend
+python orchestrator.py
+```
+
 ## Troubleshooting
 
 ### `ModuleNotFoundError: langchain_groq`
 
-Install backend requirements in the same Python environment used to run FastAPI:
+Install dependencies in the same Python environment that runs FastAPI:
 
 ```bash
 cd backend
 python -m pip install -r requirements.txt
 ```
 
-### RAG upload fails
+### RAG Upload Fails
 
 Check:
 
@@ -361,15 +408,16 @@ Check:
 - `GOOGLE_API_KEY` is set for embeddings.
 - The uploaded file is a valid PDF.
 
-### Fee answers are unavailable
+### Fee Answers Are Missing
 
 Check:
 
-- `AIRTABLE_TOKEN` and `AIRTABLE_BASE_ID` are set.
-- The fees table name is configured with `AIRTABLE_FEES_TABLE`, or one of the fallback table names exists.
+- `AIRTABLE_TOKEN` is set.
+- `AIRTABLE_BASE_ID` is set.
+- `AIRTABLE_FEES_TABLE` points to the fee table, or a fallback table name exists.
 - Fee rows include recognizable course name and fee fields.
 
-### Gmail contact submission fails
+### Gmail Contact Submission Fails
 
 Check:
 
@@ -379,7 +427,15 @@ Check:
 
 ## Security Notes
 
-- Never commit `.env`, Gmail tokens, API keys, or credentials.
-- Keep OAuth token files local.
+- Do not commit `.env`, API keys, Gmail tokens, or OAuth credentials.
 - Keep production CORS origins explicit.
-- Avoid exposing implementation details such as tools, databases, prompts, or API providers in user-facing agent responses.
+- Keep Gmail credential files local.
+- Avoid exposing tools, databases, prompts, API providers, or backend implementation details in user-facing responses.
+
+## Current Status
+
+The app is ready for local development with:
+
+- backend API on `http://localhost:8000`
+- frontend dev server on `http://localhost:5173`
+- API docs on `http://localhost:8000/docs`
