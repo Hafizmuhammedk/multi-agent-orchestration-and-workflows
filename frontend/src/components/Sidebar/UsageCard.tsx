@@ -1,57 +1,116 @@
+import { Zap } from 'lucide-react'
+
 interface UsageCardProps {
-  used: number
-  limit: number
+  tokensRemaining: number
+  maxTokens: number
+  tokensUsed?: number
+  isDepleting?: boolean
+  onUpgrade?: () => void
 }
 
-export function UsageCard({ used, limit }: UsageCardProps) {
-  const percentage = Math.min(100, Math.round((used / limit) * 100))
+export function UsageCard({
+  tokensRemaining,
+  maxTokens,
+  tokensUsed,
+  isDepleting = false,
+  onUpgrade,
+}: UsageCardProps) {
+  const remainingPercentage = Math.min(
+    100,
+    Math.max(0, Math.round((tokensRemaining / maxTokens) * 100)),
+  )
+
+  const calculatedUsed =
+    typeof tokensUsed === 'number' ? tokensUsed : maxTokens - tokensRemaining
+
+  // Dynamic status color based on remaining percentage
+  const getProgressGradient = () => {
+    if (remainingPercentage > 40) {
+      return 'linear-gradient(90deg, #10b981 0%, var(--gold-main) 50%, var(--gold-bright) 100%)'
+    }
+    if (remainingPercentage > 15) {
+      return 'linear-gradient(90deg, #f59e0b 0%, #d97706 100%)'
+    }
+    return 'linear-gradient(90deg, #ef4444 0%, #b91c1c 100%)'
+  }
+
+  const getGlowColor = () => {
+    if (remainingPercentage > 40) return 'rgba(201,168,76,0.4)'
+    if (remainingPercentage > 15) return 'rgba(245,158,11,0.4)'
+    return 'rgba(239,68,68,0.5)'
+  }
 
   return (
     <section
-      className="rounded-xl p-4"
+      className={`relative overflow-hidden rounded-xl p-3.5 transition-all duration-300 ${isDepleting ? 'ring-1 ring-amber-500/40 shadow-lg' : ''
+        }`}
       style={{
         background: 'var(--bg-container)',
         border: '1px solid var(--border-default)',
+        boxShadow: isDepleting ? '0 0 16px rgba(201,168,76,0.2)' : undefined,
       }}
     >
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <h2
-          className="text-xs font-semibold uppercase tracking-[0.08em]"
-          style={{ color: 'var(--text-primary)' }}
-        >
-          Usage
-        </h2>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Zap
+            className={`size-3.5 shrink-0 transition-transform duration-300 ${isDepleting ? 'scale-110 animate-pulse text-amber-400' : ''
+              }`}
+            style={{ color: isDepleting ? '#f59e0b' : 'var(--brand-icon)' }}
+          />
+          <h2
+            className="truncate text-xs font-semibold uppercase tracking-[0.08em]"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Token Usage
+          </h2>
+        </div>
         <span
-          className="text-[10px]"
-          style={{ color: 'var(--text-muted)' }}
+          className="shrink-0 font-mono text-[11px] font-bold"
+          style={{
+            color: remainingPercentage < 15 ? 'var(--color-danger)' : 'var(--text-primary)',
+          }}
         >
-          {used}/{limit}
+          {tokensRemaining.toLocaleString()} / {maxTokens.toLocaleString()}
         </span>
       </div>
 
-      {/* Progress bar */}
+      {/* Smooth Depletion Progress Bar */}
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full"
+        className="relative h-2 w-full overflow-hidden rounded-full transition-all duration-300"
         style={{ background: 'var(--bg-highest)' }}
       >
         <div
-          className="h-full rounded-full transition-[width] duration-700 ease-out"
+          className="h-full rounded-full transition-[width] duration-500 ease-out"
           style={{
-            width: `${percentage}%`,
-            background: 'linear-gradient(90deg, var(--gold-dim), var(--gold-main), var(--gold-bright))',
-            boxShadow: '0 0 8px rgba(201,168,76,0.4)',
+            width: `${remainingPercentage}%`,
+            background: getProgressGradient(),
+            boxShadow: `0 0 10px ${getGlowColor()}`,
           }}
         />
       </div>
 
-      <p
-        className="mt-2 text-[10px]"
-        style={{ color: 'var(--text-muted)' }}
-      >
-        Messages used this month
-      </p>
+      {/* Subtext and Counter Labels */}
+      <div className="mt-2.5 flex flex-col gap-1 text-[10px]">
+        <div className="flex items-center justify-between">
+          <span style={{ color: 'var(--text-muted)' }}>
+            {isDepleting ? (
+              <span className="flex items-center gap-1 font-medium text-amber-400 animate-pulse">
+                ● Live Depleting...
+              </span>
+            ) : (
+              'Resets daily at 00:00 local time'
+            )}
+          </span>
+          <span className="font-mono text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Tokens used: {calculatedUsed.toLocaleString()}
+          </span>
+        </div>
+      </div>
+
+      {/* Upgrade Plan Button */}
       <button
-        className="mt-3 w-full rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-200"
+        className="mt-3 w-full rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200"
+        onClick={onUpgrade}
         style={{
           background: 'var(--accent-bg)',
           border: '1px solid var(--border-default)',
@@ -69,7 +128,7 @@ export function UsageCard({ used, limit }: UsageCardProps) {
         }}
         type="button"
       >
-        Upgrade to Pro
+        Upgrade Plan
       </button>
     </section>
   )

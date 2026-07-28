@@ -15,7 +15,7 @@ import {
 } from 'react'
 import type { RagUploadResponse } from '../../types/chat'
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
 
 interface PdfUploadCardProps {
   uploadedPdf?: RagUploadResponse | null
@@ -52,7 +52,7 @@ export function PdfUploadCard({
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setLocalError('File exceeds the 10 MB size limit.')
+      setLocalError('File exceeds the 50 MB size limit.')
       return
     }
 
@@ -94,7 +94,7 @@ export function PdfUploadCard({
 
   return (
     <section
-      className="rounded-xl p-3.5 transition-all duration-200"
+      className="flex flex-col items-center justify-center rounded-xl p-3.5 text-center transition-all duration-200"
       style={{
         background: 'var(--bg-container)',
         border: activeError
@@ -117,9 +117,9 @@ export function PdfUploadCard({
         type="file"
       />
 
-      {/* Card Header */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Center-Aligned Card Header */}
+      <div className="mb-2.5 flex w-full items-center justify-between gap-2 text-center">
+        <div className="flex items-center gap-1.5 min-w-0 justify-center flex-1">
           <FileText className="size-3.5 shrink-0" style={{ color: 'var(--brand-icon)' }} />
           <h2
             className="truncate text-xs font-semibold uppercase tracking-[0.08em]"
@@ -148,11 +148,11 @@ export function PdfUploadCard({
 
       {/* Uploading State */}
       {isUploading ? (
-        <div className="space-y-2 py-1">
+        <div className="w-full space-y-2 py-1 text-center">
           <div className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
               <Loader2 className="size-3.5 animate-spin" style={{ color: 'var(--accent-main)' }} />
-              Indexing PDF...
+              Uploading & Indexing PDF...
             </span>
             <span style={{ color: 'var(--text-muted)' }}>{progress}%</span>
           </div>
@@ -172,15 +172,15 @@ export function PdfUploadCard({
           </div>
         </div>
       ) : uploadedPdf ? (
-        /* Indexed PDF State */
+        /* Indexed PDF State (Center Aligned Layout) */
         <div
-          className="group relative flex items-center justify-between gap-2 rounded-lg p-2.5 transition-colors"
+          className="group relative flex w-full items-center justify-between gap-2 rounded-lg p-2.5 transition-colors"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-subtle)',
           }}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 text-left">
             <div
               className="flex size-8 shrink-0 items-center justify-center rounded-lg"
               style={{
@@ -191,22 +191,23 @@ export function PdfUploadCard({
               <FileCheck className="size-4" style={{ color: 'var(--color-success)' }} />
             </div>
             <div className="min-w-0">
-              <p
-                className="truncate text-xs font-medium"
-                title={uploadedPdf.file_name}
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {uploadedPdf.file_name}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p
+                  className="truncate text-xs font-medium"
+                  title={uploadedPdf.file_name}
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {uploadedPdf.file_name}
+                </p>
+              </div>
               <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                {uploadedPdf.pages > 0 ? `${uploadedPdf.pages} pages · ` : ''}
-                {uploadedPdf.chunks > 0 ? `${uploadedPdf.chunks} chunks` : 'Indexed'}
+                Upload complete · {uploadedPdf.pages > 0 ? `${uploadedPdf.pages} pages` : 'Indexed'}
               </p>
             </div>
           </div>
           <button
             aria-label="Remove uploaded PDF"
-            className="rounded-lg p-1.5 transition-colors"
+            className="rounded-lg p-1.5 transition-colors shrink-0"
             onClick={onRemove}
             style={{ color: 'var(--text-secondary)' }}
             onMouseEnter={(e) => {
@@ -226,9 +227,9 @@ export function PdfUploadCard({
           </button>
         </div>
       ) : (
-        /* Idle Dropzone State */
+        /* Center-Aligned Idle Dropzone State */
         <div
-          className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-3 text-center transition-all duration-200"
+          className="flex w-full cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-3 text-center transition-all duration-200"
           style={{
             background: isDragOver ? 'var(--accent-bg-hover)' : 'var(--bg-container-low)',
             borderColor: isDragOver ? 'var(--accent-main)' : 'var(--border-default)',
@@ -251,7 +252,7 @@ export function PdfUploadCard({
             Upload PDF for Ethan
           </p>
           <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            Drag & drop or click to upload (PDF max 10MB)
+            Drag & drop or click to upload (PDF max 50MB)
           </p>
         </div>
       )}
@@ -259,7 +260,7 @@ export function PdfUploadCard({
       {/* Error Feedback */}
       {activeError ? (
         <div
-          className="mt-2 flex items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs"
+          className="mt-2 flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs text-left"
           style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
@@ -272,7 +273,7 @@ export function PdfUploadCard({
           </div>
           <button
             aria-label="Dismiss error"
-            className="rounded p-0.5 transition-colors"
+            className="rounded p-0.5 transition-colors shrink-0"
             onClick={() => {
               setLocalError(null)
               onClearError?.()
