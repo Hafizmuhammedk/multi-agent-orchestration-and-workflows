@@ -15,7 +15,6 @@ import {
   getConversation,
   getHistory,
   renameConversation,
-  sendMessage as sendChatMessage,
   streamMessage,
   uploadRagFile,
 } from '../services/chatApi'
@@ -105,6 +104,7 @@ export function ChatPage() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   )
+  const [isWelcomeView, setIsWelcomeView] = useState(true)
   const [inputValue, setInputValue] = useState('')
   const [isSidebarOpen, setIsSidebarOpen] = useState(getInitialSidebarState)
   const [isDesktopViewport, setIsDesktopViewport] = useState(getIsDesktopViewport)
@@ -128,10 +128,6 @@ export function ChatPage() {
     isLimitReached,
   } = useTokenTracker(10000)
   const [isDepletingTokens, setIsDepletingTokens] = useState(false)
-
-  // Isolated Sidebar Agent State
-  const [isSidebarAgentQuerying, setIsSidebarAgentQuerying] = useState(false)
-  const [sidebarAgentResponse, setSidebarAgentResponse] = useState<string | null>(null)
 
   // PDF Upload & RAG State
   const [uploadedPdfs, setUploadedPdfs] = useState<Record<string, RagUploadResponse>>({})
@@ -244,27 +240,42 @@ export function ChatPage() {
   }
 
   const handleUploadPdf = async (file: File) => {
-    if (!activeConversation) return
     setIsUploadingPdf(true)
     setPdfUploadProgress(0)
     setPdfUploadError(null)
 
-    // Deduct tokens for file ingestion (e.g. 50 tokens for processing)
+    // Deduct tokens for file ingestion
     consumeTokens(50)
 
     startRouting(`Indexing ${file.name}`)
     markAgentActive(ethanRagAgent)
 
+    const targetSessionId = activeConversation?.id || createId('conv')
+
     try {
       const response = await uploadRagFile(
         file,
-        activeConversation.id,
+        targetSessionId,
         (progress) => setPdfUploadProgress(progress),
       )
+
+      // Automatically create a new chat session for Ethan RAG
+      const newId = createId('rag')
+      const newConversation: Conversation = {
+        id: newId,
+        title: file.name.endsWith('.pdf') ? file.name : `${file.name}.pdf`,
+        group: 'Today',
+        specialist: ethanRagAgent,
+        messages: [],
+      }
+
+      setConversations((current) => [newConversation, ...current])
+      setActiveConversationId(newId)
       setUploadedPdfs((current) => ({
         ...current,
-        [activeConversation.id]: response,
+        [newId]: response,
       }))
+      setIsWelcomeView(false)
       markResponseComplete(ethanRagAgent)
     } catch (error: unknown) {
       setPdfUploadError(friendlyError(error))
@@ -282,42 +293,6 @@ export function ChatPage() {
       return next
     })
     setPdfUploadError(null)
-  }
-
-  // Handler for Isolated Sidebar Agent Input
-  const handleSidebarAgentQuery = async (query: string) => {
-    if (!activeConversation || isSidebarAgentQuerying || isLimitReached) return
-
-    setIsSidebarAgentQuerying(true)
-    setIsDepletingTokens(true)
-
-    // Consume initial query tokens
-    const initialPromptTokens = Math.max(2, Math.ceil(query.length / 4))
-    consumeTokens(initialPromptTokens)
-
-    try {
-      const activePdf = uploadedPdfs[activeConversation.id]
-      let answer = ''
-
-      if (activePdf) {
-        const ragRes = await askRagFile(query, activeConversation.id)
-        answer = ragRes.answer
-      } else {
-        const chatRes = await sendChatMessage(query, activeConversation.id)
-        answer = chatRes.response
-      }
-
-      setSidebarAgentResponse(answer)
-
-      // Consume tokens for response length live
-      const responseTokens = Math.max(5, Math.ceil(answer.length / 4))
-      consumeTokens(responseTokens)
-    } catch (error: unknown) {
-      setSidebarAgentResponse(friendlyError(error))
-    } finally {
-      setIsSidebarAgentQuerying(false)
-      setIsDepletingTokens(false)
-    }
   }
 
   const requestEthanRag = async (
@@ -502,6 +477,8 @@ export function ChatPage() {
   const handleSendMessage = (message: string) => {
     if (!activeConversation || isStreaming || isLimitReached) return
 
+    setIsWelcomeView(false)
+
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
@@ -529,16 +506,10 @@ export function ChatPage() {
     }
   }
 
-  const handleNewChat = async () => {
-    try {
-      const conversation = await createConversation()
-      setConversations((current) => [conversation, ...current])
-      setActiveConversationId(conversation.id)
-      setInputValue('')
-      requestAnimationFrame(() => inputRef.current?.focus())
-    } catch {
-      // Keep the current, usable conversation when creation fails.
-    }
+  const handleNewChat = () => {
+    setIsWelcomeView(true)
+    setInputValue('')
+    requestAnimationFrame(() => inputRef.current?.focus())
   }
 
   const handleDeleteChat = async (chatId: string) => {
@@ -570,6 +541,7 @@ export function ChatPage() {
 
   const handleChatSelect = async (chatId: string) => {
     setActiveConversationId(chatId)
+    setIsWelcomeView(false)
     setInputValue('')
     try {
       const conversation = await getConversation(chatId)
@@ -616,15 +588,9 @@ export function ChatPage() {
 
   if (!activeConversation) return null
 
-  const isEthanActive =
-    isUploadingPdf ||
-    activeAgent?.id === 'web-mentor' ||
-    activeAgent?.name === 'Ethan' ||
-    (activeConversation.specialist?.name === 'Ethan' && routingPhase !== 'idle')
-
-  const displayedAgents = isEthanActive
-    ? agents
-    : agents.filter((agent) => agent.id !== 'web-mentor')
+  const visibleAgentIds = isWelcomeView
+    ? ['course-advisor', 'financial-manager']
+    : [activeAgent?.id ?? activeConversation.specialist?.id ?? 'course-advisor']
 
   const displayedSpecialist = activeAgent ?? activeConversation.specialist
   const headerStatus =
@@ -640,10 +606,11 @@ export function ChatPage() {
         <AgentPanel
           activeAgentId={activeAgent?.id ?? null}
           activities={activities}
-          agents={displayedAgents}
+          agents={agents}
           isEthanUploading={isUploadingPdf}
           onClose={() => setIsMobileAgentPanelOpen(false)}
           phase={routingPhase}
+          visibleAgentIds={visibleAgentIds}
         />
       }
       composer={
@@ -706,8 +673,6 @@ export function ChatPage() {
           activeChatId={activeConversation.id}
           chats={historyEntries}
           isDepletingTokens={isDepletingTokens}
-          isLimitReached={isLimitReached}
-          isSidebarAgentQuerying={isSidebarAgentQuerying}
           isUploadingPdf={isUploadingPdf}
           maxTokens={maxTokens}
           onChatDelete={(id) => void handleDeleteChat(id)}
@@ -715,13 +680,11 @@ export function ChatPage() {
           onChatSelect={(id) => void handleChatSelect(id)}
           onClearPdfError={() => setPdfUploadError(null)}
           onClose={() => setIsMobileSidebarOpen(false)}
-          onNewChat={() => void handleNewChat()}
+          onNewChat={handleNewChat}
           onRemovePdf={handleRemovePdf}
-          onSidebarAgentQuery={handleSidebarAgentQuery}
           onUploadPdf={(file) => void handleUploadPdf(file)}
           pdfUploadError={pdfUploadError}
           pdfUploadProgress={pdfUploadProgress}
-          sidebarAgentResponse={sidebarAgentResponse}
           tokensRemaining={tokensRemaining}
           tokensUsed={tokensUsed}
           uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
@@ -731,10 +694,13 @@ export function ChatPage() {
       <MessageList
         conversationId={activeConversation.id}
         isTyping={isWaitingForFirstChunk}
+        isWelcomeView={isWelcomeView}
         messages={activeConversation.messages}
         onRegenerate={handleRegenerate}
         onSuggestedQuestion={(question) => handleSendMessage(question)}
+        specialist={activeConversation.specialist}
         specialistName={activeConversation.specialist.name}
+        uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
       />
     </ChatLayout>
   )
