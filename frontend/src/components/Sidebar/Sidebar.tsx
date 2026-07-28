@@ -3,7 +3,6 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
 import { PdfUploadCard } from './PdfUploadCard'
-import { SidebarAgentInput } from './SidebarAgentInput'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
 import { UsageCard } from './UsageCard'
@@ -40,11 +39,6 @@ interface SidebarProps {
   maxTokens: number
   tokensUsed: number
   isDepletingTokens?: boolean
-  isLimitReached?: boolean
-  // Sidebar Agent Interaction Props
-  onSidebarAgentQuery?: (query: string) => Promise<void> | void
-  isSidebarAgentQuerying?: boolean
-  sidebarAgentResponse?: string | null
 }
 
 export function Sidebar({
@@ -66,10 +60,6 @@ export function Sidebar({
   maxTokens,
   tokensUsed,
   isDepletingTokens = false,
-  isLimitReached = false,
-  onSidebarAgentQuery,
-  isSidebarAgentQuerying = false,
-  sidebarAgentResponse = null,
 }: SidebarProps) {
   const [searchValue, setSearchValue] = useState('')
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null)
@@ -253,7 +243,7 @@ export function Sidebar({
         />
       </div>
 
-      {/* 2. MIDDLE / CENTERED MODULE: Upload Section & Agent Text Input */}
+      {/* 2. MIDDLE / CENTERED MODULE: Upload Section */}
       <div
         className="flex flex-col gap-2 shrink-0 py-2"
         style={{ borderTop: '1px solid var(--border-default)' }}
@@ -266,14 +256,6 @@ export function Sidebar({
           onUpload={(file) => onUploadPdf?.(file)}
           progress={pdfUploadProgress}
           uploadedPdf={uploadedPdf}
-        />
-
-        <SidebarAgentInput
-          activePdfName={uploadedPdf?.file_name}
-          disabled={isLimitReached}
-          isQuerying={isSidebarAgentQuerying}
-          lastResponse={sidebarAgentResponse}
-          onSendQuery={(q) => onSidebarAgentQuery?.(q)}
         />
       </div>
 

@@ -11,6 +11,7 @@ interface AgentPanelProps {
   activities: AgentActivity[]
   phase: RoutingPhase
   isEthanUploading?: boolean
+  visibleAgentIds?: string[]
   onClose?: () => void
 }
 
@@ -20,6 +21,7 @@ export function AgentPanel({
   activities,
   phase,
   isEthanUploading = false,
+  visibleAgentIds,
   onClose,
 }: AgentPanelProps) {
   const panelState: AgentVisualState =
@@ -144,14 +146,24 @@ export function AgentPanel({
         ) : null}
 
         <div className="space-y-3">
-          {agents.map((agent) => (
-            <AgentCard
-              active={agent.id === activeAgentId}
-              agent={agent}
-              key={agent.id}
-              phase={phase}
-            />
-          ))}
+          {agents.map((agent) => {
+            const isVisible = visibleAgentIds
+              ? visibleAgentIds.includes(agent.id)
+              : true
+
+            return (
+              <div
+                key={agent.id}
+                style={{ display: isVisible ? 'block' : 'none' }}
+              >
+                <AgentCard
+                  active={agent.id === activeAgentId}
+                  agent={agent}
+                  phase={phase}
+                />
+              </div>
+            )
+          })}
         </div>
 
         <ActivityTimeline activities={activities} />
