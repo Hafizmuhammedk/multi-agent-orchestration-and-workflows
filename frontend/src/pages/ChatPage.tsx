@@ -538,6 +538,16 @@ export function ChatPage() {
 
   if (!activeConversation) return null
 
+  const isEthanActive =
+    isUploadingPdf ||
+    activeAgent?.id === 'web-mentor' ||
+    activeAgent?.name === 'Ethan' ||
+    (activeConversation.specialist?.name === 'Ethan' && routingPhase !== 'idle')
+
+  const displayedAgents = isEthanActive
+    ? agents
+    : agents.filter((agent) => agent.id !== 'web-mentor')
+
   const displayedSpecialist = activeAgent ?? activeConversation.specialist
   const headerStatus =
     routingPhase === 'idle'
@@ -552,7 +562,7 @@ export function ChatPage() {
         <AgentPanel
           activeAgentId={activeAgent?.id ?? null}
           activities={activities}
-          agents={agents}
+          agents={displayedAgents}
           onClose={() => setIsMobileAgentPanelOpen(false)}
           phase={routingPhase}
         />

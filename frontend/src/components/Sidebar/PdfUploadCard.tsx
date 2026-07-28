@@ -15,7 +15,7 @@ import {
 } from 'react'
 import type { RagUploadResponse } from '../../types/chat'
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
 
 interface PdfUploadCardProps {
   uploadedPdf?: RagUploadResponse | null
@@ -52,7 +52,7 @@ export function PdfUploadCard({
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setLocalError('File exceeds the 10 MB size limit.')
+      setLocalError('File exceeds the 50 MB size limit.')
       return
     }
 
@@ -152,7 +152,7 @@ export function PdfUploadCard({
           <div className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
               <Loader2 className="size-3.5 animate-spin" style={{ color: 'var(--accent-main)' }} />
-              Indexing PDF...
+              Uploading & Indexing PDF...
             </span>
             <span style={{ color: 'var(--text-muted)' }}>{progress}%</span>
           </div>
@@ -191,16 +191,17 @@ export function PdfUploadCard({
               <FileCheck className="size-4" style={{ color: 'var(--color-success)' }} />
             </div>
             <div className="min-w-0">
-              <p
-                className="truncate text-xs font-medium"
-                title={uploadedPdf.file_name}
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {uploadedPdf.file_name}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p
+                  className="truncate text-xs font-medium"
+                  title={uploadedPdf.file_name}
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {uploadedPdf.file_name}
+                </p>
+              </div>
               <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                {uploadedPdf.pages > 0 ? `${uploadedPdf.pages} pages · ` : ''}
-                {uploadedPdf.chunks > 0 ? `${uploadedPdf.chunks} chunks` : 'Indexed'}
+                Upload complete · {uploadedPdf.pages > 0 ? `${uploadedPdf.pages} pages` : 'Indexed'}
               </p>
             </div>
           </div>
@@ -251,7 +252,7 @@ export function PdfUploadCard({
             Upload PDF for Ethan
           </p>
           <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            Drag & drop or click to upload (PDF max 10MB)
+            Drag & drop or click to upload (PDF max 50MB)
           </p>
         </div>
       )}

@@ -201,17 +201,6 @@ export function Sidebar({
 
       <SidebarSearch onChange={setSearchValue} value={searchValue} />
 
-      <PdfUploadCard
-        error={pdfUploadError}
-        isUploading={isUploadingPdf}
-        onClearError={onClearPdfError}
-        onRemove={() => onRemovePdf?.()}
-        onUpload={(file) => onUploadPdf?.(file)}
-        progress={pdfUploadProgress}
-        uploadedPdf={uploadedPdf}
-      />
-
-
       {/* Chat history list */}
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <ChatHistory
@@ -265,6 +254,15 @@ export function Sidebar({
           Settings
         </button>
         <UsageCard limit={1000} used={750} />
+        <PdfUploadCard
+          error={pdfUploadError}
+          isUploading={isUploadingPdf}
+          onClearError={onClearPdfError}
+          onRemove={() => onRemovePdf?.()}
+          onUpload={(file) => onUploadPdf?.(file)}
+          progress={pdfUploadProgress}
+          uploadedPdf={uploadedPdf}
+        />
       </div>
     </div>
   )
