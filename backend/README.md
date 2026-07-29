@@ -16,15 +16,146 @@ Redis is optional. When `REDIS_URL` is configured, the backend uses Redis for:
 - cached conversation reads for faster history loading
 - shared backend memory across API workers
 
+The Python client is included in `requirements.txt`:
+
 ```bash
-export REDIS_URL="redis://localhost:6379/0"
-export REDIS_NAMESPACE="mentrex"
-export LLM_CACHE_TTL_SECONDS=3600
-export CONVERSATION_CACHE_TTL_SECONDS=86400
+pip install -r requirements.txt
+```
+
+### Backend `.env`
+
+Add or keep these values in `backend/.env`:
+
+```bash
+REDIS_URL="redis://localhost:6379/0"
+REDIS_NAMESPACE="mentrex"
+REDIS_ENABLED=true
+LLM_CACHE_ENABLED=true
+LLM_CACHE_TTL_SECONDS=3600
+CONVERSATION_CACHE_TTL_SECONDS=86400
 ```
 
 Set `REDIS_ENABLED=false` or leave `REDIS_URL` empty to run with the existing
 SQLite-only behavior.
+
+### Install Redis on macOS
+
+Using Homebrew:
+
+```bash
+brew install redis
+```
+
+Start Redis as a background service:
+
+```bash
+brew services start redis
+```
+
+Or run Redis in the current terminal:
+
+```bash
+redis-server
+```
+
+Check that Redis is running:
+
+```bash
+redis-cli ping
+```
+
+Expected output:
+
+```text
+PONG
+```
+
+Stop the background service:
+
+```bash
+brew services stop redis
+```
+
+### Install Redis on Windows
+
+Recommended option: run Redis with Docker Desktop:
+
+```powershell
+docker run --name mentrex-redis -p 6379:6379 -d redis:7
+```
+
+Check that Redis is running:
+
+```powershell
+docker exec -it mentrex-redis redis-cli ping
+```
+
+Expected output:
+
+```text
+PONG
+```
+
+Stop Redis:
+
+```powershell
+docker stop mentrex-redis
+```
+
+Start it again:
+
+```powershell
+docker start mentrex-redis
+```
+
+Alternative Windows option: use WSL2 Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install redis-server
+sudo service redis-server start
+redis-cli ping
+```
+
+### Run with Redis
+
+Start Redis first, then run the backend:
+
+```bash
+uvicorn main:app --reload --port 8000
+```
+
+Health check:
+
+```bash
+curl http://localhost:8000/
+```
+
+### Test the cache
+
+Use the frontend normally, then inspect Redis keys:
+
+```bash
+redis-cli keys 'mentrex:*'
+```
+
+Expected key examples:
+
+```text
+mentrex:conversation_list
+mentrex:conversation:<conversation-id>
+mentrex:llm_cache:<hash>
+```
+
+Watch Redis live while using the frontend:
+
+```bash
+redis-cli MONITOR
+```
+
+You should see `GET` and `SET` commands when conversations load and responses
+are cached. LLM response caching is context-aware, so repeating the same text in
+the same chat may not hit the cache after the conversation history changes.
 
 For terminal chat:
 
