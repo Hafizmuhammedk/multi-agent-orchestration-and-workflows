@@ -28,11 +28,13 @@ interface SidebarProps {
   onChatSelect: (chatId: string) => void
   onNewChat: () => void
   uploadedPdf?: RagUploadResponse | null
+  isPdfChatActive?: boolean
   isUploadingPdf?: boolean
   pdfUploadProgress?: number
   pdfUploadError?: string | null
   onUploadPdf?: (file: File) => void
   onRemovePdf?: () => void
+  onStartPdfChat?: () => void
   onClearPdfError?: () => void
   // Real-time Token Tracking Props
   tokensRemaining: number
@@ -50,11 +52,13 @@ export function Sidebar({
   onChatSelect,
   onNewChat,
   uploadedPdf,
+  isPdfChatActive,
   isUploadingPdf,
   pdfUploadProgress,
   pdfUploadError,
   onUploadPdf,
   onRemovePdf,
+  onStartPdfChat,
   onClearPdfError,
   tokensRemaining,
   maxTokens,
@@ -250,9 +254,11 @@ export function Sidebar({
       >
         <PdfUploadCard
           error={pdfUploadError}
+          isChatActive={isPdfChatActive}
           isUploading={isUploadingPdf}
           onClearError={onClearPdfError}
           onRemove={() => onRemovePdf?.()}
+          onStartChat={onStartPdfChat}
           onUpload={(file) => onUploadPdf?.(file)}
           progress={pdfUploadProgress}
           uploadedPdf={uploadedPdf}

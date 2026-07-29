@@ -19,21 +19,25 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
 
 interface PdfUploadCardProps {
   uploadedPdf?: RagUploadResponse | null
+  isChatActive?: boolean
   isUploading?: boolean
   progress?: number
   error?: string | null
   onUpload: (file: File) => void
   onRemove: () => void
+  onStartChat?: () => void
   onClearError?: () => void
 }
 
 export function PdfUploadCard({
   uploadedPdf,
+  isChatActive = false,
   isUploading = false,
   progress = 0,
   error = null,
   onUpload,
   onRemove,
+  onStartChat,
   onClearError,
 }: PdfUploadCardProps) {
   const [isDragOver, setIsDragOver] = useState(false)
@@ -142,7 +146,7 @@ export function PdfUploadCard({
               : '1px solid var(--border-subtle)',
           }}
         >
-          {uploadedPdf ? 'Ethan Active' : 'PDF Context'}
+          {uploadedPdf ? (isChatActive ? 'Ethan Active' : 'PDF Ready') : 'PDF Context'}
         </span>
       </div>
 
@@ -173,6 +177,7 @@ export function PdfUploadCard({
         </div>
       ) : uploadedPdf ? (
         /* Indexed PDF State (Center Aligned Layout) */
+        <>
         <div
           className="group relative flex w-full items-center justify-between gap-2 rounded-lg p-2.5 transition-colors"
           style={{
@@ -226,6 +231,20 @@ export function PdfUploadCard({
             <Trash2 className="size-4" />
           </button>
         </div>
+        {onStartChat ? (
+          <button
+            className="mt-2 w-full rounded-lg px-3 py-2 text-xs font-semibold transition-colors"
+            onClick={onStartChat}
+            style={{
+              background: 'var(--accent-main)',
+              color: 'var(--bg-base)',
+            }}
+            type="button"
+          >
+            Start Chat
+          </button>
+        ) : null}
+        </>
       ) : (
         /* Center-Aligned Idle Dropzone State */
         <div

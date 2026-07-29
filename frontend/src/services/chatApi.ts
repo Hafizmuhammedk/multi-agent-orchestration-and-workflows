@@ -1,6 +1,9 @@
 import axios from 'axios'
 import api from './axios'
-import { resolveSpecialist } from '../types/agent'
+import {
+  resolveSpecialist,
+  type AgentRequestContext,
+} from '../types/agent'
 import type {
   APIError,
   Agent,
@@ -29,6 +32,18 @@ interface StreamEvent {
 interface StreamHandlers {
   onChunk: (chunk: string) => void
   onAgent?: (agent: Agent) => void
+}
+
+function createRoutedMessage(message: string, context: AgentRequestContext): string {
+  return [
+    'Internal routing context:',
+    `Selected specialist: ${context.selectedAgent.name} (${context.selectedAgent.role}).`,
+    `Allowed specialists for this session: ${context.allowedAgentIds.join(', ')}.`,
+    `Selected specialist capabilities: ${context.capabilities.join(', ')}.`,
+    'Keep the user question exact and answer it through the selected specialist domain.',
+    '',
+    `User question: ${message}`,
+  ].join('\n')
 }
 
 function normalizeChatResponse(
@@ -152,6 +167,7 @@ export function askRagFile(
 export async function streamMessage(
   message: string,
   conversationId: string,
+  agentContext: AgentRequestContext,
   { onAgent, onChunk }: StreamHandlers,
 ): Promise<Agent> {
   try {
@@ -162,7 +178,16 @@ export async function streamMessage(
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ message, session_id: conversationId }),
+      body: JSON.stringify({
+        message: createRoutedMessage(message, agentContext),
+        session_id: conversationId,
+        selected_agent: agentContext.selectedAgent,
+        agent_context: {
+          capabilities: agentContext.capabilities,
+          allowed_agent_ids: agentContext.allowedAgentIds,
+          mode: agentContext.mode,
+        },
+      }),
     })
 
     if (!response.ok) {

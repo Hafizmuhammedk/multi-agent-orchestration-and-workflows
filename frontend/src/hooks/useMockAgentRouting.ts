@@ -113,6 +113,14 @@ export function useMockAgentRouting() {
     [addActivity, clearTimers, updatePhase],
   )
 
+  const resetRouting = useCallback(() => {
+    clearTimers()
+    runIdRef.current += 1
+    setActiveAgentId(null)
+    setAgentStatus(null, 'idle')
+    updatePhase('idle')
+  }, [clearTimers, setAgentStatus, updatePhase])
+
   const activeAgent =
     agents.find((agent) => agent.id === activeAgentId) ?? null
 
@@ -124,5 +132,6 @@ export function useMockAgentRouting() {
     startRouting,
     markAgentActive,
     markResponseComplete,
+    resetRouting,
   }
 }
