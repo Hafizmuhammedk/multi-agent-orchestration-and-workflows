@@ -16,6 +16,27 @@ Redis is optional. When `REDIS_URL` is configured, the backend uses Redis for:
 - cached conversation reads for faster history loading
 - shared backend memory across API workers
 
+Customer requests follow this priority:
+
+```text
+Customer query
+  -> Redis response cache lookup
+  -> cache hit: return immediately without LLM, agent, or database lookup
+  -> cache miss: validate/load conversation context
+  -> AI agent / LLM processing
+  -> tool or database lookup only when needed by the agent
+  -> store successful final response in Redis with TTL
+  -> return response
+```
+
+Cached responses are keyed by the request, model, and a Redis-tracked
+conversation context fingerprint. This avoids returning a response from the wrong
+chat state while still allowing fast cache hits when the same non-sensitive
+request context is seen again. Requests that look customer-specific, such as
+account, payment, invoice, status, email, phone, or transaction questions, skip
+LLM response caching by default unless the code is changed to explicitly allow
+that data.
+
 The Python client is included in `requirements.txt`:
 
 ```bash
