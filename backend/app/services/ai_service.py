@@ -42,6 +42,27 @@ except ValueError:
     logger.warning("Invalid LLM_CACHE_TTL_SECONDS; using 3600")
     LLM_CACHE_TTL_SECONDS = 3600
 CACHE_VERSION = "llm-response-v1"
+CUSTOMER_SPECIFIC_TERMS = {
+    "account",
+    "address",
+    "application",
+    "balance",
+    "billing",
+    "card",
+    "customer id",
+    "email",
+    "enrollment",
+    "invoice",
+    "my",
+    "order",
+    "payment",
+    "phone",
+    "profile",
+    "receipt",
+    "refund",
+    "status",
+    "transaction",
+}
 
 
 def _agent_for_name(name: str | None) -> Agent:
@@ -58,11 +79,13 @@ def make_context_fingerprint(messages: list[dict[str, str]]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+EMPTY_CONTEXT_FINGERPRINT = make_context_fingerprint([])
+
+
 def _cache_key(message: str, session_id: str, context_fingerprint: str | None) -> str:
     payload = {
         "version": CACHE_VERSION,
         "model": os.getenv("model", ""),
-        "session_id": session_id,
         "message": " ".join(message.split()),
         "context": context_fingerprint or "",
     }
@@ -70,6 +93,16 @@ def _cache_key(message: str, session_id: str, context_fingerprint: str | None) -
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     ).hexdigest()
     return redis_service.key("llm_cache", digest)
+
+
+def _session_context_key(session_id: str) -> str:
+    return redis_service.key("session_context", session_id)
+
+
+def _is_cacheable_customer_request(message: str) -> bool:
+    """Avoid caching likely customer-specific or sensitive requests by default."""
+    normalized = f" {message.lower()} "
+    return not any(f" {term} " in normalized for term in CUSTOMER_SPECIFIC_TERMS)
 
 
 class AIService:
@@ -89,13 +122,36 @@ class AIService:
         await self.initialize(session_id=session_id)
         return self.teams[session_id]
 
-    def _get_cached_response(
+    def get_session_context_fingerprint(self, session_id: str) -> str | None:
+        """Return Redis-tracked context for cache-first request handling."""
+        cached = redis_service.get_json(_session_context_key(session_id))
+        if not isinstance(cached, dict):
+            return None
+        fingerprint = cached.get("fingerprint")
+        return str(fingerprint) if fingerprint else None
+
+    def set_session_context_fingerprint(
+        self,
+        session_id: str,
+        context_fingerprint: str,
+    ) -> None:
+        """Persist the current conversation context fingerprint in Redis."""
+        redis_service.set_json(
+            _session_context_key(session_id),
+            {"fingerprint": context_fingerprint},
+            ttl_seconds=LLM_CACHE_TTL_SECONDS,
+        )
+
+    def get_cached_response(
         self,
         message: str,
         session_id: str,
         context_fingerprint: str | None,
     ) -> tuple[str, Agent] | None:
         if not LLM_CACHE_ENABLED:
+            return None
+        if not _is_cacheable_customer_request(message):
+            logger.info("LLM cache skipped for customer-specific request")
             return None
 
         cached = redis_service.get_json(_cache_key(message, session_id, context_fingerprint))
@@ -117,7 +173,18 @@ class AIService:
         )
         return response, agent
 
-    def _set_cached_response(
+    def get_cached_response_for_session(
+        self,
+        message: str,
+        session_id: str,
+    ) -> tuple[str, Agent] | None:
+        """Check Redis before database/agent work when session state is available."""
+        context_fingerprint = self.get_session_context_fingerprint(session_id)
+        if context_fingerprint is None:
+            return None
+        return self.get_cached_response(message, session_id, context_fingerprint)
+
+    def set_cached_response(
         self,
         message: str,
         session_id: str,
@@ -126,6 +193,8 @@ class AIService:
         agent: Agent,
     ) -> None:
         if not LLM_CACHE_ENABLED or not response:
+            return
+        if not _is_cacheable_customer_request(message):
             return
 
         redis_service.set_json(
@@ -153,7 +222,7 @@ class AIService:
             )
             return direct_fee_response, selected_agent
 
-        cached = self._get_cached_response(message, session_id, context_fingerprint)
+        cached = self.get_cached_response(message, session_id, context_fingerprint)
         if cached:
             return cached
 
@@ -181,7 +250,7 @@ class AIService:
             len(full_response),
             selected_agent.name,
         )
-        self._set_cached_response(
+        self.set_cached_response(
             message,
             session_id,
             context_fingerprint,
@@ -207,7 +276,7 @@ class AIService:
             yield "", AGENTS_BY_NAME["Simon"]
             return
 
-        cached = self._get_cached_response(message, session_id, context_fingerprint)
+        cached = self.get_cached_response(message, session_id, context_fingerprint)
         if cached:
             response, agent = cached
             yield response, None
@@ -238,7 +307,7 @@ class AIService:
 
         if full_response:
             yield full_response, None
-            self._set_cached_response(
+            self.set_cached_response(
                 message,
                 session_id,
                 context_fingerprint,
