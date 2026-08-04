@@ -12,17 +12,18 @@ Docs:
 
 import asyncio
 import json
+import os
 import re
-from datetime import datetime, timezone
+import shutil
+import secrets
 from pathlib import Path
-from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app.core.logger import get_logger
-from app.core.paths import RAG_UPLOAD_DIR
+from app.core.paths import rag_session_dir
 from app.schemas.chat import (
     Agent,
     ChatRequest,
@@ -45,7 +46,15 @@ from app.services.redis_service import redis_service
 
 logger = get_logger(__name__)
 ETHAN_RAG_AGENT = Agent(id="web-mentor", name="Ethan", role="PDF RAG Agent")
-UPLOAD_DIR = RAG_UPLOAD_DIR
+API_AUTH_TOKEN = os.getenv("API_AUTH_TOKEN", "").strip()
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+try:
+    MAX_PDF_UPLOAD_BYTES = max(
+        1024,
+        int(os.getenv("MAX_PDF_UPLOAD_BYTES", str(10 * 1024 * 1024))),
+    )
+except ValueError:
+    MAX_PDF_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(
     title="Mentrex Academy API",
@@ -66,12 +75,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def require_api_auth(request: Request, call_next):
+    """Require a shared API token when configured, without breaking local setup."""
+    if API_AUTH_TOKEN and request.url.path not in {"/", "/docs", "/openapi.json"}:
+        bearer = request.headers.get("Authorization", "")
+        supplied = request.headers.get("X-API-Key", "")
+        if bearer.lower().startswith("bearer "):
+            supplied = bearer[7:].strip()
+        if not supplied or not secrets.compare_digest(supplied, API_AUTH_TOKEN):
+            return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+    return await call_next(request)
+
 @app.on_event("startup")
 async def startup() -> None:
     """Connect shared services and build the default session specialists."""
     logger.info("Starting FastAPI app and initializing AI service")
+    if APP_ENV in {"production", "prod"} and not API_AUTH_TOKEN:
+        raise RuntimeError("API_AUTH_TOKEN is required when APP_ENV=production")
     redis_service.connect()
-    await ai_service.initialize()
     logger.info("FastAPI app ready")
 
 
@@ -95,6 +118,56 @@ def _safe_pdf_filename(filename: str | None) -> str:
     return safe
 
 
+def _safe_session_directory(session_id: str) -> Path:
+    return rag_session_dir(session_id)
+
+
+def _remove_failed_upload(target_path: Path) -> None:
+    target_path.unlink(missing_ok=True)
+    try:
+        target_path.parent.rmdir()
+    except OSError:
+        pass
+
+
+def _conversation_fingerprint(conversation: Conversation) -> str:
+    return make_context_fingerprint(
+        [
+            {"role": message.role, "content": message.content}
+            for message in conversation.messages
+        ]
+    )
+
+
+def _persist_chat_turn(
+    conversation: Conversation,
+    user_message: str,
+    response_text: str,
+    agent: Agent,
+) -> Message:
+    conversation_store.add_message(conversation.id, "user", user_message)
+    assistant_message = conversation_store.add_message(
+        conversation.id,
+        "assistant",
+        response_text,
+        agent,
+    )
+    ai_service.set_session_context_fingerprint(
+        conversation.id,
+        make_context_fingerprint(
+            [
+                {"role": message.role, "content": message.content}
+                for message in conversation.messages
+            ]
+            + [
+                {"role": "user", "content": user_message},
+                {"role": "assistant", "content": response_text},
+            ]
+        ),
+    )
+    return assistant_message
+
+
 def _remember_last_specialist(conversation: Conversation) -> None:
     """Seed follow-up routing from persisted history after a restart/cache miss."""
     for message in reversed(conversation.messages):
@@ -113,20 +186,44 @@ async def upload_pdf_for_ethan(
         raise HTTPException(status_code=400, detail="Only PDF uploads are supported.")
 
     safe_name = _safe_pdf_filename(file.filename)
-    safe_session = re.sub(r"[^A-Za-z0-9._-]+", "_", session_id).strip("._") or "default"
-    session_dir = UPLOAD_DIR / safe_session
+    try:
+        conversation_store.get(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+    session_dir = _safe_session_directory(session_id)
     session_dir.mkdir(parents=True, exist_ok=True)
     target_path = session_dir / safe_name
 
     try:
+        total_bytes = 0
         with target_path.open("wb") as target:
             while chunk := await file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_PDF_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"PDF exceeds the {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)} MB limit.",
+                    )
                 target.write(chunk)
+
+        with target_path.open("rb") as uploaded:
+            if uploaded.read(5) != b"%PDF-":
+                raise HTTPException(status_code=400, detail="The uploaded file is not a valid PDF.")
 
         from app.rag.ingest import ingest_pdf
 
-        result = ingest_pdf(str(target_path), namespace=session_id)
+        result = await asyncio.to_thread(
+            ingest_pdf,
+            str(target_path),
+            session_id,
+        )
+        ai_service.bump_document_revision(session_id)
+    except HTTPException:
+        _remove_failed_upload(target_path)
+        raise
     except Exception as exc:
+        _remove_failed_upload(target_path)
         logger.exception("PDF upload/indexing failed")
         raise HTTPException(
             status_code=502,
@@ -149,13 +246,23 @@ async def upload_pdf_for_ethan(
 async def ask_ethan_pdf(request: RagAskRequest) -> RagAskResponse:
     """Ask Ethan directly from PDFs indexed for one conversation."""
     try:
+        conversation_store.get(request.session_id)
+        if not any(_safe_session_directory(request.session_id).glob("*.pdf")):
+            return RagAskResponse(
+                answer="Please upload a PDF first, then ask me a question about it.",
+                session_id=request.session_id,
+                agent=ETHAN_RAG_AGENT,
+            )
         from app.rag.inference import ask_question
 
-        answer = ask_question(
+        answer = await asyncio.to_thread(
+            ask_question,
             request.question,
-            namespace=request.session_id,
-            k=request.k,
+            request.session_id,
+            request.k,
         )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
     except Exception as exc:
         logger.exception("Direct PDF RAG question failed")
         raise HTTPException(
@@ -185,12 +292,16 @@ async def chat(request: ChatRequest) -> ChatResponse:
     )
     if cached:
         response_text, agent = cached
-        assistant_message = Message(
-            id=str(uuid4()),
-            role="assistant",
-            content=response_text,
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            agent=agent,
+        try:
+            conversation = conversation_store.get(request.session_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Conversation not found") from exc
+        _remember_last_specialist(conversation)
+        assistant_message = _persist_chat_turn(
+            conversation,
+            request.message,
+            response_text,
+            agent,
         )
         return ChatResponse(
             response=response_text,
@@ -206,12 +317,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
 
     _remember_last_specialist(conversation)
 
-    context_fingerprint = make_context_fingerprint(
-        [
-            {"role": message.role, "content": message.content}
-            for message in conversation.messages
-        ]
-    )
+    context_fingerprint = _conversation_fingerprint(conversation)
     ai_service.set_session_context_fingerprint(
         request.session_id,
         context_fingerprint,
@@ -270,6 +376,17 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     )
     if cached:
         response_text, agent = cached
+        try:
+            conversation = conversation_store.get(request.session_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Conversation not found") from exc
+        _remember_last_specialist(conversation)
+        _persist_chat_turn(
+            conversation,
+            request.message,
+            response_text,
+            agent,
+        )
 
         async def cached_event_generator():
             for chunk in iter_response_chunks(response_text):
@@ -300,12 +417,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
     _remember_last_specialist(conversation)
 
-    context_fingerprint = make_context_fingerprint(
-        [
-            {"role": message.role, "content": message.content}
-            for message in conversation.messages
-        ]
-    )
+    context_fingerprint = _conversation_fingerprint(conversation)
     ai_service.set_session_context_fingerprint(
         request.session_id,
         context_fingerprint,
@@ -357,7 +469,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
                     yield f"data: {payload}\n\n"
         except Exception as exc:
             logger.exception("POST /chat/stream failed")
-            yield f"data: {json.dumps({'error': str(exc), 'done': True})}\n\n"
+            yield f"data: {json.dumps({'error': 'The AI service is unavailable. Please try again.', 'done': True})}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -397,7 +509,7 @@ async def create_conversation(body: ConversationCreate) -> Conversation:
     ai_service.set_session_agent(conversation.id, conversation.specialist)
     ai_service.set_session_context_fingerprint(
         conversation.id,
-        make_context_fingerprint([]),
+        _conversation_fingerprint(conversation),
     )
     return conversation
 
@@ -415,12 +527,7 @@ async def get_conversation(conversation_id: str) -> Conversation:
     _remember_last_specialist(conversation)
     ai_service.set_session_context_fingerprint(
         conversation.id,
-        make_context_fingerprint(
-            [
-                {"role": message.role, "content": message.content}
-                for message in conversation.messages
-            ]
-        ),
+        _conversation_fingerprint(conversation),
     )
     return conversation
 
@@ -449,4 +556,17 @@ async def delete_conversation(conversation_id: str) -> Response:
         conversation_store.delete(conversation_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
+    ai_service.clear_session(conversation_id)
+    session_dir = _safe_session_directory(conversation_id)
+    if session_dir.exists():
+        shutil.rmtree(session_dir)
+    try:
+        from app.rag.ingest import delete_namespace
+
+        await asyncio.to_thread(delete_namespace, conversation_id)
+    except Exception:
+        logger.exception(
+            "Conversation deleted but Pinecone namespace cleanup failed - session_id=%s",
+            conversation_id,
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

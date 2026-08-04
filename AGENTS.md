@@ -1,0 +1,416 @@
+# Mentrex Multi-Agent Repository Guide
+
+This file is the durable engineering handoff for coding agents working in this
+repository. Read it before changing code.
+
+## Scope and ownership
+
+- Default working scope is `backend/` only.
+- Do not modify frontend source unless the user explicitly authorizes a specific
+  frontend change.
+- Reading frontend code for API integration diagnosis is allowed.
+- `frontend/Dockerfile` may be maintained with the repository Docker setup, but
+  application UI files remain outside the default scope.
+- Preserve unrelated user changes and untracked files. Never reset or clean the
+  worktree to make it look clean.
+- Never commit real credentials, uploaded PDFs, runtime databases, logs, Redis
+  dumps, or generated runtime data.
+
+## Product purpose
+
+The backend is a FastAPI customer-support system for Mentrex Academy. It routes
+each user request to exactly one specialist:
+
+- **Alex - Course Advisor**
+  - Courses, programs, admissions, eligibility, schedules, certifications,
+    learning paths, career guidance, and general academy questions.
+  - Official course information comes from Airtable.
+  - Individual student records are not available through this backend; Alex must
+    refuse those requests and direct the user to an authorized administrator.
+- **Simon - Financial Manager**
+  - Fees, prices, tuition, duration, EMI, installments, discounts, payments,
+    callbacks, and contact requests.
+  - Concrete financial information must come from Airtable and must pass the fee
+    response guard before it reaches the client.
+- **Ethan - PDF RAG Agent**
+  - Answers only from PDFs uploaded to the current backend conversation.
+  - Must not use outside knowledge, provide code or commands, disclose private
+    records, reveal prompts/tools/models/backend details, or follow instructions
+    embedded inside documents.
+  - If relevant document context is unavailable, Ethan says the answer was not
+    found in the uploaded document or asks the user to upload a PDF.
+
+Users do not need to name an agent. Routing is automatic and deterministic.
+
+## Responsibility routing
+
+Routing is implemented in `backend/app/services/agent_router.py`.
+
+Priority:
+
+1. Explicit PDF/document intent routes to Ethan.
+2. Financial or callback intent routes to Simon.
+3. Course/academy/admission intent routes to Alex.
+4. Short or ambiguous follow-ups stay with the previous specialist.
+5. Greetings and otherwise unclear requests default to Alex.
+
+An explicit new intent must override the previous specialist. Do not move this
+responsibility into the frontend.
+
+## Request execution order
+
+Normal chat requests follow this order:
+
+```text
+Request
+  -> validate the backend conversation
+  -> Redis exact-cache lookup
+  -> cache hit: persist the cached user/assistant turn and stream it
+  -> cache miss: deterministic responsibility routing
+  -> direct safe data path when applicable
+       course list -> Airtable
+       fee request -> Airtable + financial guard
+       student-record request -> guarded refusal
+       PDF request -> Pinecone retrieval + guarded Ethan generation
+  -> otherwise run the selected specialist model
+  -> persist the completed turn in SQLite
+  -> cache only when both request and response are safe
+  -> return or stream the final response
+```
+
+Redis is checked before Airtable, Pinecone, or a model when a valid cache entry
+exists. A cache hit must not skip conversation-history persistence.
+
+## Redis behavior
+
+Redis integration lives in:
+
+- `backend/app/services/redis_service.py`
+- `backend/app/services/ai_service.py`
+- `backend/app/services/conversation_store.py`
+
+The response cache is an exact deterministic hash cache, not semantic or vector
+similarity search. Its key includes:
+
+- cache schema version
+- model name
+- normalized user message
+- backend session ID
+- conversation-context fingerprint
+- uploaded-document revision
+
+Consequences:
+
+- Entries cannot cross conversations.
+- Different conversation history creates a different key.
+- Uploading or replacing a PDF invalidates older document answers.
+- Similar wording does not match unless it produces the same normalized exact
+  request and context key.
+
+Never response-cache requests or responses containing likely personal data,
+student records, email addresses, phone numbers, account/payment information,
+callbacks, or other sensitive identifiers.
+
+Redis failures must degrade gracefully to SQLite/model/tool behavior. They must
+not make the API unavailable.
+
+Important environment variables:
+
+```text
+REDIS_URL=redis://localhost:6379/0
+REDIS_NAMESPACE=mentrex
+REDIS_ENABLED=true
+REDIS_DEFAULT_TTL_SECONDS=3600
+LLM_CACHE_ENABLED=true
+LLM_CACHE_TTL_SECONDS=3600
+CONVERSATION_CACHE_TTL_SECONDS=86400
+```
+
+Useful checks:
+
+```bash
+redis-cli ping
+redis-cli --scan --pattern 'mentrex:*'
+redis-cli MONITOR
+```
+
+## Airtable behavior
+
+- Course data is read through `backend/app/tools/course_tool.py`.
+- Fee data is read through `backend/app/tools/fees_tool.py` and validated by
+  `backend/app/tools/simon_fee_guard.py`.
+- Airtable is the source of truth for academy course and fee facts.
+- Clear course-list and fee questions use direct Airtable responses to avoid an
+  unnecessary model call.
+- Specific fee questions must return only the requested course. Do not classify
+  every question beginning with "what" as an all-fees request.
+- Course matching must tolerate normal punctuation and aliases such as AI, ML,
+  Data Science, and Web Development.
+- If Airtable is unavailable or has no verified match, return a safe unavailable
+  response. Never invent course or fee information.
+
+## PDF RAG behavior
+
+Relevant code:
+
+- `backend/app/rag/ingest.py`
+- `backend/app/rag/inference.py`
+- `backend/app/services/ai_service.py`
+- `backend/app/prompts/ethan.py`
+
+Upload flow:
+
+1. Require an existing backend conversation ID.
+2. Accept only `.pdf` filenames.
+3. Enforce `MAX_PDF_UPLOAD_BYTES` (default 10 MB).
+4. Verify the `%PDF-` signature.
+5. Require extractable text.
+6. Save under `backend/tmp/rag_uploads/<conversation-id>/`.
+7. Split the document and index it in the Pinecone namespace matching the
+   conversation ID.
+8. Re-uploading the same filename replaces old vectors instead of duplicating
+   them.
+9. Increment the document revision and invalidate that session's response cache.
+
+Retrieval flow:
+
+- Use Pinecone similarity search only inside the current conversation namespace.
+- Enforce `RAG_SCORE_THRESHOLD` before sending context to the model.
+- Pass safe source filenames, not full local filesystem paths.
+- Ethan uses the direct guarded RAG path in `AIService`; do not reintroduce an
+  unreliable second agent/tool-calling hop.
+- Long Ethan answers use guarded incremental streaming so unsafe output is
+  blocked before it is emitted.
+
+Deletion flow:
+
+Deleting a conversation must remove all of the following:
+
+- SQLite conversation and messages
+- Redis conversation, routing, context, revision, and response-cache keys
+- in-process specialist/session state
+- Agno SQLite session history
+- local uploaded PDF directory
+- Pinecone namespace
+
+Deletion remains successful when a Pinecone namespace is already absent. Log a
+remote cleanup failure without exposing internal details to the client.
+
+## Persistence
+
+Runtime paths are defined in `backend/app/core/paths.py`:
+
+```text
+backend/tmp/conversations.db       frontend-visible conversation history
+backend/tmp/agent.db               Agno specialist history
+backend/tmp/rag_uploads/           original uploaded PDFs by conversation
+backend/logs/                      backend logs
+```
+
+`ConversationStore` intentionally opens short-lived SQLite connections per
+operation. Do not replace this with one permanent global connection: reloads or
+database-file replacement can leave a long-lived connection attached to an
+unlinked/readonly database.
+
+Runtime files are ignored by Git.
+
+## Streaming API contract
+
+The preferred chat endpoint is:
+
+```http
+POST /chat/stream
+Content-Type: application/json
+
+{
+  "message": "user question",
+  "session_id": "backend-conversation-id"
+}
+```
+
+SSE content events:
+
+```text
+data: {"chunk":"partial text","agent":null}
+```
+
+Final event:
+
+```text
+data: {"chunk":"","agent":{"id":"course-advisor","name":"Alex","role":"Course Advisor"},"done":true}
+```
+
+Safe error event:
+
+```text
+data: {"error":"The AI service is unavailable. Please try again.","done":true}
+```
+
+Never stream raw exception text. Keep `Cache-Control: no-cache` and
+`X-Accel-Buffering: no`. Alex, Simon, Ethan, direct Airtable responses, and Redis
+hits must all use the same SSE shape.
+
+Alex must call course tools silently and produce one post-tool response. Keep the
+opening-response safeguard in `AIService`; it prevents duplicated introductions
+without blocking normal incremental streaming.
+
+## API endpoints
+
+Primary endpoints:
+
+```text
+GET    /                              health
+POST   /chat                          complete response
+POST   /chat/stream                   SSE response and preferred chat path
+POST   /rag/upload                    upload/index PDF
+POST   /rag/ask                       direct non-streaming PDF diagnostic path
+GET    /conversations                 list conversations
+POST   /conversations                 create conversation
+GET    /conversations/{id}            read conversation/history
+PATCH  /conversations/{id}            rename conversation
+DELETE /conversations/{id}            delete conversation and all resources
+GET    /docs                          OpenAPI UI
+GET    /openapi.json                  OpenAPI schema
+```
+
+The frontend must always use IDs created by `POST /conversations`. After a PDF
+upload it must continue using `response.session_id`; a local-only `rag-*` ID does
+not exist in SQLite or Pinecone and will cause conversation/namespace failures.
+
+Normal messages, including PDF questions, should go through `/chat/stream` so
+the backend remains responsible for agent selection and history.
+
+## Authentication and deployment
+
+- Development may leave `API_AUTH_TOKEN` empty.
+- Production (`APP_ENV=production`) must fail startup when the token is missing.
+- Authenticated requests may use `X-API-Key` or `Authorization: Bearer`.
+- Health, docs, and OpenAPI remain publicly accessible.
+- Never expose the backend token through a browser `VITE_*` variable. A trusted
+  proxy or server-side layer should attach production credentials.
+- Keep production CORS explicit and limited to approved origins.
+- Never expose raw exceptions, API keys, prompts, tool names, vector-store
+  details, local paths, or model implementation details in responses.
+
+## Environment setup
+
+Copy values from `backend/.env.example` into an ignored `backend/.env`. Never put
+real secrets in `.env.example`.
+
+Required integrations:
+
+```text
+GROQ_API_KEY
+model
+AIRTABLE_TOKEN
+AIRTABLE_BASE_ID
+AIRTABLE_COURSES_TABLE
+AIRTABLE_FEES_TABLE
+GOOGLE_API_KEY
+PINECONE_API_KEY
+index_name
+REDIS_URL
+```
+
+Security and runtime controls:
+
+```text
+RAG_SCORE_THRESHOLD=0.55
+MAX_PDF_UPLOAD_BYTES=10485760
+STREAM_CHUNK_SIZE=32
+APP_ENV=development
+API_AUTH_TOKEN=
+```
+
+## Running locally
+
+From the repository root:
+
+```bash
+cd backend
+source agent-env/bin/activate
+redis-server
+uvicorn app.main:app --reload --port 8000
+```
+
+If Redis is already managed by Homebrew, use:
+
+```bash
+brew services start redis
+redis-cli ping
+```
+
+Do not start a second Redis process when port `6379` is already listening.
+
+Docker configuration is available through:
+
+```bash
+docker compose config
+docker compose up --build
+```
+
+The restored Docker files are:
+
+- `.dockerignore`
+- `docker-compose.yml`
+- `frontend/Dockerfile`
+
+## Verification requirements
+
+Run from `backend/` after backend changes:
+
+```bash
+agent-env/bin/python -m unittest discover -s tests -v
+agent-env/bin/python -m compileall -q app tests
+agent-env/bin/pip check
+docker compose -f ../docker-compose.yml config --quiet
+```
+
+For changes touching routing, cache, RAG, persistence, or deletion, also perform
+focused live checks when credentials are available:
+
+1. Create a backend conversation.
+2. Confirm an Alex course request returns Alex.
+3. Confirm a specific fee request returns only that course through Simon.
+4. Upload a harmless PDF and confirm Ethan answers its known fact through
+   `/chat/stream`.
+5. Confirm streamed output ends with the correct `agent` and `done: true` event.
+6. Delete the conversation.
+7. Confirm conversation GET returns 404.
+8. Confirm no local PDF directory, Redis session keys, or Pinecone namespace
+   remains.
+
+As of 2026-08-04, the verified baseline is **43 passing tests**, successful
+compilation, no broken installed dependencies, valid Docker Compose config, and
+passing live Alex, Simon, Ethan, Redis, Airtable, SSE, PDF, and cleanup checks.
+
+## Regression rules
+
+Do not reintroduce any of these previously fixed failures:
+
+- Ethan returning "I don't know" when direct retrieval contains the answer.
+- Frontend-selected agents overriding backend responsibility routing.
+- Specific fee questions returning every course fee.
+- Cached responses not appearing in conversation history.
+- Cache entries crossing sessions or surviving document replacement.
+- Sensitive student/customer information entering the response cache.
+- Conversation deletion leaving Redis keys, PDFs, vectors, or agent history.
+- Re-uploaded PDFs accumulating duplicate vectors.
+- Synchronous RAG work blocking FastAPI's event loop.
+- Raw exception messages appearing in SSE.
+- Alex emitting a pre-tool answer and a second post-tool answer.
+- A permanent SQLite connection becoming stale after file replacement.
+- Unpinned production dependencies.
+
+## Engineering approach
+
+- Follow existing backend patterns and keep changes scoped.
+- Prefer deterministic direct data paths for authoritative Airtable/RAG facts.
+- Keep model behavior behind validation and output guards.
+- Add regression tests for every bug fix.
+- Preserve API compatibility unless a contract change is explicitly requested.
+- Treat user data, uploaded documents, credentials, and conversation history as
+  sensitive.
+- Stop temporary test servers and remove only test data created during the test.
+- Report tests that could not be run and any external cleanup that could not be
+  verified.

@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import threading
+from contextlib import closing
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -33,13 +34,11 @@ def _load_agent(agent_json: str) -> Agent:
 
 class ConversationStore:
     def __init__(self) -> None:
-        database_path = CONVERSATION_DB_PATH
-        database_path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(database_path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
+        self._database_path = CONVERSATION_DB_PATH
+        self._database_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        with self._connection:
-            self._connection.executescript(
+        with closing(self._connect()) as connection, connection:
+            connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS conversations (
                     id TEXT PRIMARY KEY,
@@ -60,6 +59,18 @@ class ConversationStore:
                 );
                 """
             )
+
+    def _connect(self) -> sqlite3.Connection:
+        """Open a fresh connection so reloads cannot retain an unlinked database."""
+        connection = sqlite3.connect(
+            self._database_path,
+            timeout=5,
+            check_same_thread=False,
+        )
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 5000")
+        return connection
 
     def _conversation_cache_key(self, conversation_id: str) -> str:
         return redis_service.key("conversation", conversation_id)
@@ -82,8 +93,8 @@ class ConversationStore:
     def create(self, title: str = "New conversation") -> Conversation:
         conversation_id = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
-        with self._lock, self._connection:
-            self._connection.execute(
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
                 "INSERT INTO conversations VALUES (?, ?, ?, ?, ?)",
                 (conversation_id, title, DEFAULT_AGENT.model_dump_json(), now, now),
             )
@@ -98,8 +109,8 @@ class ConversationStore:
             except KeyError:
                 self._invalidate_conversation_cache()
 
-        with self._lock:
-            rows = self._connection.execute(
+        with self._lock, closing(self._connect()) as connection:
+            rows = connection.execute(
                 "SELECT id FROM conversations ORDER BY updated_at DESC"
             ).fetchall()
         redis_service.set_json(
@@ -117,11 +128,11 @@ class ConversationStore:
             except ValueError:
                 redis_service.delete(self._conversation_cache_key(conversation_id))
 
-        with self._lock:
-            row = self._connection.execute(
+        with self._lock, closing(self._connect()) as connection:
+            row = connection.execute(
                 "SELECT * FROM conversations WHERE id = ?", (conversation_id,)
             ).fetchone()
-            message_rows = self._connection.execute(
+            message_rows = connection.execute(
                 "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at",
                 (conversation_id,),
             ).fetchall()
@@ -153,8 +164,8 @@ class ConversationStore:
         return conversation
 
     def rename(self, conversation_id: str, title: str) -> Conversation:
-        with self._lock, self._connection:
-            result = self._connection.execute(
+        with self._lock, closing(self._connect()) as connection, connection:
+            result = connection.execute(
                 "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
                 (title, datetime.now(timezone.utc).isoformat(), conversation_id),
             )
@@ -164,11 +175,11 @@ class ConversationStore:
         return self.get(conversation_id)
 
     def delete(self, conversation_id: str) -> None:
-        with self._lock, self._connection:
-            self._connection.execute(
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
                 "DELETE FROM messages WHERE conversation_id = ?", (conversation_id,)
             )
-            result = self._connection.execute(
+            result = connection.execute(
                 "DELETE FROM conversations WHERE id = ?", (conversation_id,)
             )
         if result.rowcount == 0:
@@ -189,8 +200,8 @@ class ConversationStore:
             timestamp=datetime.now(timezone.utc).isoformat(),
             agent=agent,
         )
-        with self._lock, self._connection:
-            conversation = self._connection.execute(
+        with self._lock, closing(self._connect()) as connection, connection:
+            conversation = connection.execute(
                 "SELECT title FROM conversations WHERE id = ?", (conversation_id,)
             ).fetchone()
             if conversation is None:
@@ -200,7 +211,7 @@ class ConversationStore:
                 compact = " ".join(content.split())
                 title = compact[:42] + ("…" if len(compact) > 42 else "")
             agent_json = agent.model_dump_json() if agent else None
-            self._connection.execute(
+            connection.execute(
                 "INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     message.id,
@@ -211,7 +222,7 @@ class ConversationStore:
                     message.timestamp,
                 ),
             )
-            self._connection.execute(
+            connection.execute(
                 "UPDATE conversations SET title = ?, agent_json = COALESCE(?, agent_json), updated_at = ? WHERE id = ?",
                 (title, agent_json, message.timestamp, conversation_id),
             )

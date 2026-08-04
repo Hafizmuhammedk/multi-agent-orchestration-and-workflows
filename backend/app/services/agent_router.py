@@ -8,7 +8,8 @@ from typing import Literal, cast
 AgentName = Literal["Alex", "Simon", "Ethan"]
 
 _PDF_RE = re.compile(
-    r"\b(pdf|document|attachment|attached|uploaded|upload|report|file content|"
+    r"\b(pdf|document|attachment|attached|uploaded|upload|report|brochure|resume|"
+    r"cv|transcript|manual|handbook|file content|"
     r"from (?:the|my|this) file|in (?:the|my|this) file)\b",
     re.IGNORECASE,
 )
@@ -21,12 +22,25 @@ _FINANCIAL_RE = re.compile(
     r"someone (?:to )?call me)\b",
     re.IGNORECASE,
 )
+_CONTACT_REQUEST_RE = re.compile(
+    r"\b(book|arrange|schedule|request|need|want|please)\b.*\b(consultation|"
+    r"counselling|counseling|counsellor|counselor|advisor|call|phone call)\b|"
+    r"\b(reach out|get in touch|ring me|phone me)\b",
+    re.IGNORECASE,
+)
 _COURSE_RE = re.compile(
     r"\b(course|courses|program|programme|syllabus|curriculum|admissions?|"
     r"enrollment|enrolment|batch|schedule|certification|certificate|career|"
     r"learning path|student service|placement|trainer|academy|learn|study|"
     r"what to choose|which one should i choose|recommend|teach|subjects?|"
     r"topics?|eligibility|eligible|apply|join|classes|start date|job)\b",
+    re.IGNORECASE,
+)
+_STUDENT_RECORD_RE = re.compile(
+    r"\b(students?|learners?)\b.*\b(details?|records?|profile|profiles?|info|"
+    r"information|data|id|ids?)\b|"
+    r"\b(details?|records?|profile|profiles?|info|information|data)\b.*\b"
+    r"(students?|learners?)\b",
     re.IGNORECASE,
 )
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
@@ -45,8 +59,10 @@ def route_agent(message: str, previous_agent: str | None = None) -> AgentName:
 
     if _PDF_RE.search(normalized):
         return "Ethan"
-    if _FINANCIAL_RE.search(normalized):
+    if _FINANCIAL_RE.search(normalized) or _CONTACT_REQUEST_RE.search(normalized):
         return "Simon"
+    if _STUDENT_RECORD_RE.search(normalized):
+        return "Alex"
     if _COURSE_RE.search(normalized):
         return "Alex"
 

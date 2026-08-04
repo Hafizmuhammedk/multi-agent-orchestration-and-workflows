@@ -1,5 +1,6 @@
 import os
 import sys
+import hashlib
 from pathlib import Path
 
 import pypdf
@@ -10,6 +11,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_pinecone import PineconeVectorStore
 from pinecone import Pinecone
+from pinecone.exceptions import NotFoundException
 
 load_dotenv()
 
@@ -28,12 +30,13 @@ def load_pdf_pages(file_path: str) -> list[Document]:
 
     reader = pypdf.PdfReader(file_path)
 
+    source_name = Path(file_path).name
     return [
         Document(
             page_content=page.extract_text() or "",
             metadata={
-                "source": file_path,
-                "page": i,
+                "source_name": source_name,
+                "page": i + 1,
             },
         )
         for i, page in enumerate(reader.pages)
@@ -81,29 +84,53 @@ def get_vector_store(namespace: str | None = None):
 
 
 def ingest_pdf(file_path: str, namespace: str | None = None) -> dict[str, object]:
-    """Load PDF and store embeddings in Pinecone."""
+    """Replace one PDF's vectors and store its current extracted content."""
 
     target_namespace = normalize_namespace(namespace)
     docs = load_pdf_pages(file_path)
-
-    print(f"Loaded {len(docs)} pages.")
-
-    chunks = split_documents(docs)
-
-    print(f"Created {len(chunks)} chunks.")
+    chunks = [chunk for chunk in split_documents(docs) if chunk.page_content.strip()]
+    if not chunks:
+        raise ValueError("The PDF does not contain extractable text.")
 
     vector_store = get_vector_store(namespace=target_namespace)
-
-    vector_store.add_documents(chunks)
-
-    print(f"Indexing completed in namespace '{target_namespace}'.")
+    source_name = Path(file_path).name
+    replacement_filters = (
+        {"source_name": {"$eq": source_name}},
+        {"source": {"$eq": str(Path(file_path))}},
+    )
+    for replacement_filter in replacement_filters:
+        try:
+            vector_store.delete(filter=replacement_filter)
+        except NotFoundException:
+            break
+    ids = [
+        hashlib.sha256(
+            (
+                f"{target_namespace}:{source_name}:{index}:"
+                f"{chunk.metadata.get('page', '')}:{chunk.page_content}"
+            ).encode("utf-8")
+        ).hexdigest()
+        for index, chunk in enumerate(chunks)
+    ]
+    vector_store.add_documents(chunks, ids=ids)
 
     return {
-        "source": Path(file_path).name,
+        "source": source_name,
         "pages": len(docs),
         "chunks": len(chunks),
         "namespace": target_namespace,
     }
+
+
+def delete_namespace(namespace: str) -> None:
+    """Delete all vectors belonging to one conversation."""
+    target_namespace = normalize_namespace(namespace)
+    pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
+    index = pc.Index(os.getenv("index_name"))
+    try:
+        index.delete(delete_all=True, namespace=target_namespace)
+    except NotFoundException:
+        pass
 
 
 if __name__ == "__main__":
