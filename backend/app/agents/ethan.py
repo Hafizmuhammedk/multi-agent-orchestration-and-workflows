@@ -21,6 +21,8 @@ logger = get_logger(__name__)
 
 load_dotenv()
 
+MODEL = os.getenv("model", "llama-3.3-70b-versatile")
+
 
 def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
     """Create and return the Ethan PDF RAG agent."""
@@ -51,7 +53,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
 
     logger.info(
         "Creating Ethan (PDF RAG Agent) - model=%s, session_id=%s",
-        os.getenv("model"),
+        MODEL,
         session_id,
     )
     AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -61,7 +63,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
         name="Ethan",
         role="PDF RAG Agent - answers questions only from uploaded PDFs",
         model=Groq(
-            id=os.getenv("model"),
+            id=MODEL,
             api_key=os.getenv("GROQ_API_KEY"),
         ),
         instructions=SYSTEM,

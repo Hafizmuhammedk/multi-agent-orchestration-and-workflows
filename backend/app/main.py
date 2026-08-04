@@ -35,7 +35,11 @@ from app.schemas.chat import (
     RagAskResponse,
     RagUploadResponse,
 )
-from app.services.ai_service import ai_service, make_context_fingerprint
+from app.services.ai_service import (
+    ai_service,
+    iter_response_chunks,
+    make_context_fingerprint,
+)
 from app.services.conversation_store import conversation_store
 from app.services.redis_service import redis_service
 
@@ -64,7 +68,7 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Build the agent team once when the API starts."""
+    """Connect shared services and build the default session specialists."""
     logger.info("Starting FastAPI app and initializing AI service")
     redis_service.connect()
     await ai_service.initialize()
@@ -89,6 +93,14 @@ def _safe_pdf_filename(filename: str | None) -> str:
     if not safe.lower().endswith(".pdf"):
         safe = f"{safe or 'document'}.pdf"
     return safe
+
+
+def _remember_last_specialist(conversation: Conversation) -> None:
+    """Seed follow-up routing from persisted history after a restart/cache miss."""
+    for message in reversed(conversation.messages):
+        if message.role == "assistant" and message.agent:
+            ai_service.set_session_agent(conversation.id, message.agent)
+            return
 
 
 @app.post("/rag/upload", response_model=RagUploadResponse, tags=["RAG"])
@@ -192,6 +204,8 @@ async def chat(request: ChatRequest) -> ChatResponse:
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
 
+    _remember_last_specialist(conversation)
+
     context_fingerprint = make_context_fingerprint(
         [
             {"role": message.role, "content": message.content}
@@ -258,8 +272,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         response_text, agent = cached
 
         async def cached_event_generator():
-            yield f"data: {json.dumps({'chunk': response_text, 'agent': None})}\n\n"
-            await asyncio.sleep(0)
+            for chunk in iter_response_chunks(response_text):
+                yield f"data: {json.dumps({'chunk': chunk, 'agent': None})}\n\n"
+                await asyncio.sleep(0)
             payload = json.dumps(
                 {
                     "chunk": "",
@@ -282,6 +297,8 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         conversation = conversation_store.get(request.session_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+    _remember_last_specialist(conversation)
 
     context_fingerprint = make_context_fingerprint(
         [
@@ -356,6 +373,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 async def list_conversations() -> list[Conversation]:
     conversations = conversation_store.list()
     for conversation in conversations:
+        _remember_last_specialist(conversation)
         ai_service.set_session_context_fingerprint(
             conversation.id,
             make_context_fingerprint(
@@ -376,6 +394,7 @@ async def list_conversations() -> list[Conversation]:
 )
 async def create_conversation(body: ConversationCreate) -> Conversation:
     conversation = conversation_store.create(body.title)
+    ai_service.set_session_agent(conversation.id, conversation.specialist)
     ai_service.set_session_context_fingerprint(
         conversation.id,
         make_context_fingerprint([]),
@@ -393,6 +412,7 @@ async def get_conversation(conversation_id: str) -> Conversation:
         conversation = conversation_store.get(conversation_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
+    _remember_last_specialist(conversation)
     ai_service.set_session_context_fingerprint(
         conversation.id,
         make_context_fingerprint(

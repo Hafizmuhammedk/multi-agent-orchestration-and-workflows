@@ -48,6 +48,9 @@ pip install -r requirements.txt
 Add or keep these values in `backend/.env`:
 
 ```bash
+GROQ_API_KEY="your-groq-api-key"
+model="llama-3.3-70b-versatile"
+
 REDIS_URL="redis://localhost:6379/0"
 REDIS_NAMESPACE="mentrex"
 REDIS_ENABLED=true
@@ -55,6 +58,19 @@ LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
 ```
+
+The backend automatically identifies the user's need and routes each request to
+exactly one specialist before invoking a model: Simon handles financial/contact
+requests, Alex handles academy and course guidance, and Ethan handles uploaded
+PDF questions. Users do not need to mention an agent by name. Short replies such
+as contact details or "yes" remain with the specialist from the previous turn.
+
+Common fee and course-list questions use direct Airtable responses to avoid an
+unnecessary model call. Other Alex and Ethan responses stream incrementally so
+the first generated text reaches the client without waiting for completion.
+Validated Simon responses and Redis cache hits are also emitted as multiple SSE
+chunks. Set `STREAM_CHUNK_SIZE` to control completed-response chunk size; it
+defaults to `32` characters.
 
 Set `REDIS_ENABLED=false` or leave `REDIS_URL` empty to run with the existing
 SQLite-only behavior.

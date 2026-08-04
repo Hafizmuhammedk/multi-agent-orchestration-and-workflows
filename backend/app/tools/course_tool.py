@@ -11,6 +11,8 @@ Note: Each function accepts an optional `query` parameter so that
 LLMs that pass null/empty arguments don't cause JSON parsing errors.
 """
 
+import re
+
 from app.core.logger import get_logger
 from app.tools.airtable_source import (
     get_records,
@@ -33,6 +35,11 @@ _DETAIL_FIELDS = (
     "syllabus",
     "curriculum",
     "description",
+)
+_DIRECT_COURSE_LIST_RE = re.compile(
+    r"\b(what|which|list|show|tell|share)\b.*\b(courses?|programs?|programmes?)\b|"
+    r"\b(courses?|programs?|programmes?)\b.*\b(available|offer|offered|providing|provide)\b",
+    re.IGNORECASE,
 )
 
 
@@ -166,6 +173,22 @@ def get_all_courses(query: str = "") -> str:
         query: Optional search query (can be left empty).
     """
     return _read_skill("courses")
+
+
+def direct_airtable_course_response(user_message: str) -> str | None:
+    """Answer clear course-list requests directly from Airtable without an LLM."""
+    if not _DIRECT_COURSE_LIST_RE.search(user_message):
+        return None
+
+    course_result = get_all_courses(user_message)
+    if course_result == "Information not available.":
+        return (
+            "Alex here - the course list is temporarily unavailable. "
+            "Please try again shortly or contact Mentrex Academy for assistance."
+        )
+
+    logger.info("Direct Airtable course-list response delivered")
+    return f"Alex here - these are the available courses:\n\n{course_result}"
 
 
 def get_ai_data_science_info(query: str = "") -> str:

@@ -17,8 +17,10 @@ These tools work reliably in both standalone and Agno Team route mode.
 import os
 from dotenv import load_dotenv
 from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
 from agno.models.groq import Groq
 from app.core.logger import get_logger
+from app.core.paths import AGENT_DB_PATH
 from app.prompts.alex import SYSTEM as ALEX_SYSTEM
 from app.tools.course_tool import (
     get_all_courses,
@@ -31,17 +33,20 @@ logger = get_logger(__name__)
 
 _ = load_dotenv()
 
-GROQ_API_KEY = os.environ['GROQ_API_KEY']
-MODEL = os.environ['model']
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 
 
-def create_alex_agent() -> Agent:
+def create_alex_agent(session_id: str = "shared_chat_history") -> Agent:
     """Create and return the Alex (Course Advisor) agent.
 
     Returns:
         Agent: The configured Alex agent with course knowledge tools attached.
     """
     logger.info("Creating Alex (Course Advisor) agent - model=%s", MODEL)
+    AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db = SqliteDb(db_file=str(AGENT_DB_PATH))
+
     alex = Agent(
         name="Alex",
         role="Course Advisor - handles courses, admissions, syllabus, schedules, career guidance",
@@ -53,6 +58,9 @@ def create_alex_agent() -> Agent:
             get_ai_machine_learning_info,
             get_web_development_info,
         ],
+        db=db,
+        session_id=session_id,
+        add_history_to_context=True,
     )
     logger.info("Alex agent created successfully")
     return alex

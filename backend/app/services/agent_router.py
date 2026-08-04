@@ -1,0 +1,61 @@
+"""Deterministic responsibility routing for the three specialist agents."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal, cast
+
+AgentName = Literal["Alex", "Simon", "Ethan"]
+
+_PDF_RE = re.compile(
+    r"\b(pdf|document|attachment|attached|uploaded|upload|report|file content|"
+    r"from (?:the|my|this) file|in (?:the|my|this) file)\b",
+    re.IGNORECASE,
+)
+_FINANCIAL_RE = re.compile(
+    r"\b(fee|fees|price|pricing|cost|tuition|duration|emi|installment|"
+    r"instalment|discount|scholarship|payment|pay|afford|affordable|budget|"
+    r"financing|charge|charges|refund|invoice|receipt|how much|total amount|"
+    r"callback|call back|call me|contact me|contact request|talk to (?:a )?human|"
+    r"speak to (?:a )?(?:person|human|counselor|counsellor|team)|"
+    r"someone (?:to )?call me)\b",
+    re.IGNORECASE,
+)
+_COURSE_RE = re.compile(
+    r"\b(course|courses|program|programme|syllabus|curriculum|admissions?|"
+    r"enrollment|enrolment|batch|schedule|certification|certificate|career|"
+    r"learning path|student service|placement|trainer|academy|learn|study|"
+    r"what to choose|which one should i choose|recommend|teach|subjects?|"
+    r"topics?|eligibility|eligible|apply|join|classes|start date|job)\b",
+    re.IGNORECASE,
+)
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
+_PHONE_RE = re.compile(r"(?:^|\s)\+?\d[\d\s().-]{7,}\d(?:\s|$)")
+
+
+def route_agent(message: str, previous_agent: str | None = None) -> AgentName:
+    """Choose exactly one specialist from explicit intent and conversation state.
+
+    Explicit document intent wins because document answers must remain grounded in
+    the uploaded PDF. Financial intent then routes to Simon, while academy/course
+    requests route to Alex. Short follow-ups stay with the previous specialist.
+    """
+
+    normalized = " ".join(message.split())
+
+    if _PDF_RE.search(normalized):
+        return "Ethan"
+    if _FINANCIAL_RE.search(normalized):
+        return "Simon"
+    if _COURSE_RE.search(normalized):
+        return "Alex"
+
+    if previous_agent in {"Alex", "Simon", "Ethan"}:
+        if previous_agent == "Simon" and (
+            _EMAIL_RE.search(normalized) or _PHONE_RE.search(normalized)
+        ):
+            return "Simon"
+        return cast(AgentName, previous_agent)
+
+    # Alex owns greetings, general academy questions, and safe out-of-scope replies.
+    return "Alex"

@@ -1,0 +1,114 @@
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from agno.run.agent import RunContentEvent
+
+from app.schemas.chat import Agent
+from app.services.ai_service import (
+    AGENTS_BY_NAME,
+    AIService,
+    _guard_response_for_agent,
+    iter_response_chunks,
+)
+
+
+class _StreamingSpecialist:
+    async def arun(self, *args, **kwargs):
+        for chunk in ("first ", "second"):
+            yield RunContentEvent(content=chunk)
+
+
+class AgentResponseGuardTests(unittest.TestCase):
+    @patch("app.services.ai_service.guard_financial_response")
+    def test_course_response_is_not_replaced_by_financial_guard(self, guard):
+        alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
+        response = "We offer 3 learning paths, including a 6-month program."
+
+        self.assertEqual(
+            _guard_response_for_agent("Help me choose what to study", response, alex),
+            response,
+        )
+        guard.assert_not_called()
+
+    @patch("app.services.ai_service.guard_financial_response")
+    def test_pdf_response_is_not_replaced_by_financial_guard(self, guard):
+        ethan = Agent(id="web-mentor", name="Ethan", role="PDF RAG Agent")
+        response = "The document mentions a 12-month period."
+
+        self.assertEqual(
+            _guard_response_for_agent("What does the PDF say?", response, ethan),
+            response,
+        )
+        guard.assert_not_called()
+
+    @patch("app.services.ai_service.guard_financial_response")
+    def test_simon_response_is_still_validated(self, guard):
+        simon = Agent(
+            id="financial-manager",
+            name="Simon",
+            role="Financial Manager",
+        )
+        guard.return_value = ("Official Airtable fee response", True)
+
+        result = _guard_response_for_agent("How much is it?", "INR 123", simon)
+
+        self.assertEqual(result, "Official Airtable fee response")
+        guard.assert_called_once_with("How much is it?", "INR 123")
+
+
+class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
+    @patch("app.services.ai_service.direct_airtable_course_response", return_value=None)
+    @patch("app.services.ai_service.direct_airtable_fee_response", return_value=None)
+    async def test_alex_chunks_are_yielded_incrementally(self, _fee, _course):
+        service = AIService()
+        alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
+        service.select_agent = lambda message, session_id: alex
+        service._get_specialist = AsyncMock(return_value=_StreamingSpecialist())
+        service.get_cached_response = lambda *args: None
+        service.set_session_agent = lambda *args: None
+        service.set_cached_response = lambda *args: None
+
+        events = [
+            event
+            async for event in service.stream(
+                "Help me choose what to study",
+                "test-session",
+            )
+        ]
+
+        self.assertEqual(
+            events,
+            [("first ", None), ("second", None), ("", alex)],
+        )
+
+    @patch(
+        "app.services.ai_service.direct_airtable_fee_response",
+        return_value="A" * 70,
+    )
+    async def test_direct_simon_response_is_split_into_chunks(self, _fee):
+        service = AIService()
+        service.set_session_agent = lambda *args: None
+
+        events = [
+            event
+            async for event in service.stream(
+                "What is the fee?",
+                "test-session",
+            )
+        ]
+
+        self.assertEqual([len(chunk) for chunk, _ in events[:-1]], [32, 32, 6])
+        self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
+
+
+class ResponseChunkTests(unittest.TestCase):
+    def test_chunking_preserves_exact_response(self):
+        response = "Line one.\n\nLine two with markdown content."
+        chunks = list(iter_response_chunks(response))
+
+        self.assertGreater(len(chunks), 1)
+        self.assertEqual("".join(chunks), response)
+
+
+if __name__ == "__main__":
+    unittest.main()
