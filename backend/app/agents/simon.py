@@ -32,8 +32,8 @@ logger = get_logger(__name__)
 
 _ = load_dotenv()
 
-GROQ_API_KEY = os.environ["GROQ_API_KEY"]
-MODEL = os.environ["model"]
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 CONTACT_REQUEST_TO_EMAIL = os.getenv("CONTACT_REQUEST_TO_EMAIL", "").strip()
 
 GMAIL_DISABLED_TOOLS = (

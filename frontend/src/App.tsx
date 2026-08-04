@@ -10,7 +10,10 @@ function App() {
     <ThemeProvider>
       {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
       {splashDone && (
-        <div className="page-enter" style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <div
+          className="page-enter"
+          style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}
+        >
           <ChatPage />
         </div>
       )}

@@ -13,7 +13,9 @@ Docs:
 import asyncio
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,12 +30,18 @@ from app.schemas.chat import (
     Conversation,
     ConversationCreate,
     ConversationRename,
+    Message,
     RagAskRequest,
     RagAskResponse,
     RagUploadResponse,
 )
-from app.services.ai_service import ai_service
+from app.services.ai_service import (
+    ai_service,
+    iter_response_chunks,
+    make_context_fingerprint,
+)
 from app.services.conversation_store import conversation_store
+from app.services.redis_service import redis_service
 
 logger = get_logger(__name__)
 ETHAN_RAG_AGENT = Agent(id="web-mentor", name="Ethan", role="PDF RAG Agent")
@@ -60,10 +68,17 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Build the agent team once when the API starts."""
+    """Connect shared services and build the default session specialists."""
     logger.info("Starting FastAPI app and initializing AI service")
+    redis_service.connect()
     await ai_service.initialize()
     logger.info("FastAPI app ready")
+
+
+@app.on_event("shutdown")
+async def shutdown() -> None:
+    """Close shared backend resources."""
+    redis_service.close()
 
 
 @app.get("/", tags=["Health"])
@@ -78,6 +93,14 @@ def _safe_pdf_filename(filename: str | None) -> str:
     if not safe.lower().endswith(".pdf"):
         safe = f"{safe or 'document'}.pdf"
     return safe
+
+
+def _remember_last_specialist(conversation: Conversation) -> None:
+    """Seed follow-up routing from persisted history after a restart/cache miss."""
+    for message in reversed(conversation.messages):
+        if message.role == "assistant" and message.agent:
+            ai_service.set_session_agent(conversation.id, message.agent)
+            return
 
 
 @app.post("/rag/upload", response_model=RagUploadResponse, tags=["RAG"])
@@ -156,18 +179,65 @@ async def chat(request: ChatRequest) -> ChatResponse:
         len(request.message),
     )
 
+    cached = ai_service.get_cached_response_for_session(
+        request.message,
+        request.session_id,
+    )
+    if cached:
+        response_text, agent = cached
+        assistant_message = Message(
+            id=str(uuid4()),
+            role="assistant",
+            content=response_text,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            agent=agent,
+        )
+        return ChatResponse(
+            response=response_text,
+            session_id=request.session_id,
+            agent=agent,
+            message=assistant_message,
+        )
+
     try:
-        conversation_store.get(request.session_id)
+        conversation = conversation_store.get(request.session_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
 
+    _remember_last_specialist(conversation)
+
+    context_fingerprint = make_context_fingerprint(
+        [
+            {"role": message.role, "content": message.content}
+            for message in conversation.messages
+        ]
+    )
+    ai_service.set_session_context_fingerprint(
+        request.session_id,
+        context_fingerprint,
+    )
     conversation_store.add_message(request.session_id, "user", request.message)
     try:
         response_text, agent = await ai_service.chat(
-            request.message, request.session_id
+            request.message,
+            request.session_id,
+            context_fingerprint=context_fingerprint,
         )
         assistant_message = conversation_store.add_message(
             request.session_id, "assistant", response_text, agent
+        )
+        ai_service.set_session_context_fingerprint(
+            request.session_id,
+            make_context_fingerprint(
+                [
+                    {"role": message.role, "content": message.content}
+                    for message in conversation.messages
+                ]
+                + [
+                    {"role": "user", "content": request.message},
+                    {"role": "assistant", "content": response_text},
+                ]
+            ),
         )
     except Exception as exc:
         logger.exception("POST /chat failed")
@@ -194,16 +264,89 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         len(request.message),
     )
 
+    cached = ai_service.get_cached_response_for_session(
+        request.message,
+        request.session_id,
+    )
+    if cached:
+        response_text, agent = cached
+
+        async def cached_event_generator():
+            for chunk in iter_response_chunks(response_text):
+                yield f"data: {json.dumps({'chunk': chunk, 'agent': None})}\n\n"
+                await asyncio.sleep(0)
+            payload = json.dumps(
+                {
+                    "chunk": "",
+                    "agent": agent.model_dump(),
+                    "done": True,
+                }
+            )
+            yield f"data: {payload}\n\n"
+
+        return StreamingResponse(
+            cached_event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    try:
+        conversation = conversation_store.get(request.session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+
+    _remember_last_specialist(conversation)
+
+    context_fingerprint = make_context_fingerprint(
+        [
+            {"role": message.role, "content": message.content}
+            for message in conversation.messages
+        ]
+    )
+    ai_service.set_session_context_fingerprint(
+        request.session_id,
+        context_fingerprint,
+    )
+    conversation_store.add_message(request.session_id, "user", request.message)
+
     async def event_generator():
+        response_chunks: list[str] = []
         try:
             async for chunk, agent in ai_service.stream(
-                request.message, request.session_id
+                request.message,
+                request.session_id,
+                context_fingerprint=context_fingerprint,
             ):
                 if chunk:
+                    response_chunks.append(chunk)
                     payload = json.dumps({"chunk": chunk, "agent": None})
                     yield f"data: {payload}\n\n"
                     await asyncio.sleep(0)
                 else:
+                    if agent and response_chunks:
+                        response_text = "".join(response_chunks)
+                        conversation_store.add_message(
+                            request.session_id,
+                            "assistant",
+                            response_text,
+                            agent,
+                        )
+                        ai_service.set_session_context_fingerprint(
+                            request.session_id,
+                            make_context_fingerprint(
+                                [
+                                    {"role": message.role, "content": message.content}
+                                    for message in conversation.messages
+                                ]
+                                + [
+                                    {"role": "user", "content": request.message},
+                                    {"role": "assistant", "content": response_text},
+                                ]
+                            ),
+                        )
                     payload = json.dumps(
                         {
                             "chunk": "",
@@ -228,7 +371,19 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
 @app.get("/conversations", response_model=list[Conversation], tags=["Conversations"])
 async def list_conversations() -> list[Conversation]:
-    return conversation_store.list()
+    conversations = conversation_store.list()
+    for conversation in conversations:
+        _remember_last_specialist(conversation)
+        ai_service.set_session_context_fingerprint(
+            conversation.id,
+            make_context_fingerprint(
+                [
+                    {"role": message.role, "content": message.content}
+                    for message in conversation.messages
+                ]
+            ),
+        )
+    return conversations
 
 
 @app.post(
@@ -238,7 +393,13 @@ async def list_conversations() -> list[Conversation]:
     tags=["Conversations"],
 )
 async def create_conversation(body: ConversationCreate) -> Conversation:
-    return conversation_store.create(body.title)
+    conversation = conversation_store.create(body.title)
+    ai_service.set_session_agent(conversation.id, conversation.specialist)
+    ai_service.set_session_context_fingerprint(
+        conversation.id,
+        make_context_fingerprint([]),
+    )
+    return conversation
 
 
 @app.get(
@@ -248,9 +409,20 @@ async def create_conversation(body: ConversationCreate) -> Conversation:
 )
 async def get_conversation(conversation_id: str) -> Conversation:
     try:
-        return conversation_store.get(conversation_id)
+        conversation = conversation_store.get(conversation_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
+    _remember_last_specialist(conversation)
+    ai_service.set_session_context_fingerprint(
+        conversation.id,
+        make_context_fingerprint(
+            [
+                {"role": message.role, "content": message.content}
+                for message in conversation.messages
+            ]
+        ),
+    )
+    return conversation
 
 
 @app.patch(

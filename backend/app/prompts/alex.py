@@ -390,7 +390,6 @@ always know which team member is currently answering.
 
 
 SYSTEM = f"""
-your are a assistant
 {IDENTITY}
 {ROLE}
 {KNOWLEDGE}

@@ -65,8 +65,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
     return (
       <div
-        className="w-full px-4 pb-4 pt-3 md:px-6 md:pb-5"
-        style={{ background: 'transparent' }}
+        className="w-full px-3 pb-4 pt-3 sm:px-4 md:px-6 md:pb-5"
+        style={{
+          background: 'transparent',
+          paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+        }}
       >
         <div className="mx-auto w-full max-w-[920px]">
           {/* Main input container */}
@@ -173,4 +176,3 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     )
   },
 )
-

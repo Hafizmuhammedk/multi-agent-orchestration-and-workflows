@@ -180,7 +180,7 @@ export function ChatHeader({
             flexShrink: 0,
           }}
         />
-        <span>{cfg.label}</span>
+        <span className="header-status-label">{cfg.label}</span>
       </div>
 
       {/* Dark / Light toggle */}

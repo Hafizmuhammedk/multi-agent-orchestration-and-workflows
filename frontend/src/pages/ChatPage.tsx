@@ -403,7 +403,6 @@ export function ChatPage() {
     messageToReplaceId?: string,
   ) => {
     const agentContext = createAgentRequestContext(selectedAgent, 'default')
-    let respondingAgent: Agent | null = selectedAgent
     const assistantMessageId = messageToReplaceId ?? createId('assistant')
     const streamedMessage: Message = {
       id: assistantMessageId,
@@ -488,7 +487,7 @@ export function ChatPage() {
       }))
     } finally {
       setIsDepletingTokens(false)
-      markResponseComplete(respondingAgent)
+      markResponseComplete(selectedAgent)
       setTypingConversationIds((current) =>
         current.filter((id) => id !== conversationId),
       )

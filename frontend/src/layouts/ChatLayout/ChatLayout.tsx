@@ -157,7 +157,14 @@ export function ChatLayout({
   return (
     <div
       className="h-dvh min-h-0 overflow-hidden"
-      style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
+      style={{
+        background: 'var(--bg-base)',
+        color: 'var(--text-primary)',
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingRight: 'env(safe-area-inset-right)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
+      }}
     >
       <div className="flex h-full min-h-0 w-full">
         {/* Mobile sidebar backdrop */}
@@ -197,6 +204,8 @@ export function ChatLayout({
             boxShadow: isMobileSidebarOpen
               ? '4px 0 40px var(--accent-glow)'
               : undefined,
+            top: 'env(safe-area-inset-top)',
+            bottom: 'env(safe-area-inset-bottom)',
           }}
         >
           <div className="h-full w-[min(288px,88vw)] md:w-[288px]">{sidebar}</div>
@@ -264,6 +273,8 @@ export function ChatLayout({
                 borderColor: 'var(--border-default)',
                 background: 'var(--bg-surface)',
                 boxShadow: '-4px 0 40px var(--accent-glow)',
+                top: 'env(safe-area-inset-top)',
+                bottom: 'env(safe-area-inset-bottom)',
               }}
             >
               {agentPanel}

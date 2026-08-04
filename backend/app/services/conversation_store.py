@@ -1,6 +1,7 @@
 """Small SQLite repository for frontend conversation history."""
 
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -8,12 +9,19 @@ from uuid import uuid4
 
 from app.core.paths import CONVERSATION_DB_PATH
 from app.schemas.chat import Agent, Conversation, Message
+from app.services.redis_service import redis_service
 
 DEFAULT_AGENT = Agent(
-    id="web-mentor",
-    name="Ethan",
-    role="PDF RAG Agent",
+    id="course-advisor",
+    name="Alex",
+    role="Course Advisor",
 )
+try:
+    CONVERSATION_CACHE_TTL_SECONDS = int(
+        os.getenv("CONVERSATION_CACHE_TTL_SECONDS", "86400")
+    )
+except ValueError:
+    CONVERSATION_CACHE_TTL_SECONDS = 86400
 
 
 def _load_agent(agent_json: str) -> Agent:
@@ -53,6 +61,24 @@ class ConversationStore:
                 """
             )
 
+    def _conversation_cache_key(self, conversation_id: str) -> str:
+        return redis_service.key("conversation", conversation_id)
+
+    def _conversation_list_cache_key(self) -> str:
+        return redis_service.key("conversation_list")
+
+    def _cache_conversation(self, conversation: Conversation) -> None:
+        redis_service.set_json(
+            self._conversation_cache_key(conversation.id),
+            conversation.model_dump(),
+            ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
+        )
+
+    def _invalidate_conversation_cache(self, conversation_id: str | None = None) -> None:
+        redis_service.delete(self._conversation_list_cache_key())
+        if conversation_id:
+            redis_service.delete(self._conversation_cache_key(conversation_id))
+
     def create(self, title: str = "New conversation") -> Conversation:
         conversation_id = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
@@ -61,16 +87,36 @@ class ConversationStore:
                 "INSERT INTO conversations VALUES (?, ?, ?, ?, ?)",
                 (conversation_id, title, DEFAULT_AGENT.model_dump_json(), now, now),
             )
+        self._invalidate_conversation_cache()
         return self.get(conversation_id)
 
     def list(self) -> list[Conversation]:
+        cached_ids = redis_service.get_json(self._conversation_list_cache_key())
+        if isinstance(cached_ids, list):
+            try:
+                return [self.get(str(conversation_id)) for conversation_id in cached_ids]
+            except KeyError:
+                self._invalidate_conversation_cache()
+
         with self._lock:
             rows = self._connection.execute(
                 "SELECT id FROM conversations ORDER BY updated_at DESC"
             ).fetchall()
+        redis_service.set_json(
+            self._conversation_list_cache_key(),
+            [row["id"] for row in rows],
+            ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
+        )
         return [self.get(row["id"]) for row in rows]
 
     def get(self, conversation_id: str) -> Conversation:
+        cached = redis_service.get_json(self._conversation_cache_key(conversation_id))
+        if cached:
+            try:
+                return Conversation.model_validate(cached)
+            except ValueError:
+                redis_service.delete(self._conversation_cache_key(conversation_id))
+
         with self._lock:
             row = self._connection.execute(
                 "SELECT * FROM conversations WHERE id = ?", (conversation_id,)
@@ -96,13 +142,15 @@ class ConversationStore:
             )
             for item in message_rows
         ]
-        return Conversation(
+        conversation = Conversation(
             id=row["id"],
             title=row["title"],
             group=group,
             specialist=_load_agent(row["agent_json"]),
             messages=messages,
         )
+        self._cache_conversation(conversation)
+        return conversation
 
     def rename(self, conversation_id: str, title: str) -> Conversation:
         with self._lock, self._connection:
@@ -112,6 +160,7 @@ class ConversationStore:
             )
         if result.rowcount == 0:
             raise KeyError(conversation_id)
+        self._invalidate_conversation_cache(conversation_id)
         return self.get(conversation_id)
 
     def delete(self, conversation_id: str) -> None:
@@ -124,6 +173,7 @@ class ConversationStore:
             )
         if result.rowcount == 0:
             raise KeyError(conversation_id)
+        self._invalidate_conversation_cache(conversation_id)
 
     def add_message(
         self,
@@ -165,6 +215,7 @@ class ConversationStore:
                 "UPDATE conversations SET title = ?, agent_json = COALESCE(?, agent_json), updated_at = ? WHERE id = ?",
                 (title, agent_json, message.timestamp, conversation_id),
             )
+        self._invalidate_conversation_cache(conversation_id)
         return message
 
 

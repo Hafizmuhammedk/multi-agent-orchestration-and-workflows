@@ -67,7 +67,6 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
 
   // Periodically check if midnight has passed (e.g. every minute)
   useEffect(() => {
-    checkDailyReset()
     const interval = setInterval(checkDailyReset, 60000)
     return () => clearInterval(interval)
   }, [checkDailyReset])
