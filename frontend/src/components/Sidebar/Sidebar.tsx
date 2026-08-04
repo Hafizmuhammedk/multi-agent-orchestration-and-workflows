@@ -1,12 +1,9 @@
-import { Plus, Settings, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
-import { PdfUploadCard } from './PdfUploadCard'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
-import { UsageCard } from './UsageCard'
-import type { RagUploadResponse } from '../../types/chat'
 
 const pinnedChatsSessionKey = 'ai-assistant-pinned-chats'
 const favoriteChatsSessionKey = 'ai-assistant-favorite-chats'
@@ -27,20 +24,6 @@ interface SidebarProps {
   onChatRename: (chatId: string, title: string) => void
   onChatSelect: (chatId: string) => void
   onNewChat: () => void
-  uploadedPdf?: RagUploadResponse | null
-  isPdfChatActive?: boolean
-  isUploadingPdf?: boolean
-  pdfUploadProgress?: number
-  pdfUploadError?: string | null
-  onUploadPdf?: (file: File) => void
-  onRemovePdf?: () => void
-  onStartPdfChat?: () => void
-  onClearPdfError?: () => void
-  // Real-time Token Tracking Props
-  tokensRemaining: number
-  maxTokens: number
-  tokensUsed: number
-  isDepletingTokens?: boolean
 }
 
 export function Sidebar({
@@ -51,19 +34,6 @@ export function Sidebar({
   onChatRename,
   onChatSelect,
   onNewChat,
-  uploadedPdf,
-  isPdfChatActive,
-  isUploadingPdf,
-  pdfUploadProgress,
-  pdfUploadError,
-  onUploadPdf,
-  onRemovePdf,
-  onStartPdfChat,
-  onClearPdfError,
-  tokensRemaining,
-  maxTokens,
-  tokensUsed,
-  isDepletingTokens = false,
 }: SidebarProps) {
   const [searchValue, setSearchValue] = useState('')
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null)
@@ -142,7 +112,7 @@ export function Sidebar({
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-3 p-4 overflow-y-auto"
+      className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3"
       style={{ background: 'var(--bg-surface)' }}
     >
       {/* 1. VERY TOP MODULE: Header, New Chat & Search */}
@@ -160,7 +130,7 @@ export function Sidebar({
             <AIBrainIcon size={20} style={{ color: 'var(--brand-icon)' }} />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="gradient-text-gold truncate font-heading text-xl font-bold leading-tight">
+            <h1 className="truncate font-heading text-xl font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               AI Assistant
             </h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -188,7 +158,7 @@ export function Sidebar({
 
         {/* New Chat button */}
         <button
-          className="group flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-white transition-all duration-200 active:scale-[0.98]"
+        className="group flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold text-white transition-all duration-200 active:scale-[0.98]"
           style={{
             background: 'linear-gradient(135deg, var(--accent-bright) 0%, var(--accent-main) 100%)',
             boxShadow: '0 4px 20px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)',
@@ -247,59 +217,9 @@ export function Sidebar({
         />
       </div>
 
-      {/* 2. MIDDLE / CENTERED MODULE: Upload Section */}
-      <div
-        className="flex flex-col gap-2 shrink-0 py-2"
-        style={{ borderTop: '1px solid var(--border-default)' }}
-      >
-        <PdfUploadCard
-          error={pdfUploadError}
-          isChatActive={isPdfChatActive}
-          isUploading={isUploadingPdf}
-          onClearError={onClearPdfError}
-          onRemove={() => onRemovePdf?.()}
-          onStartChat={onStartPdfChat}
-          onUpload={(file) => onUploadPdf?.(file)}
-          progress={pdfUploadProgress}
-          uploadedPdf={uploadedPdf}
-        />
-      </div>
-
-      {/* 3. VERY BOTTOM MODULE: Settings (gear icon) & TOKEN USAGE stacked vertically */}
-      <div
-        className="flex flex-col gap-2.5 shrink-0 pt-2"
-        style={{ borderTop: '1px solid var(--border-default)' }}
-      >
-        {/* Settings button (gear icon) */}
-        <button
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200"
-          style={{
-            background: 'var(--bg-container)',
-            border: '1px solid var(--border-default)',
-            color: 'var(--text-secondary)',
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = 'var(--bg-container-high)'
-            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-primary)'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = 'var(--bg-container)'
-            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'
-          }}
-          type="button"
-        >
-          <Settings aria-hidden="true" className="size-4" style={{ color: 'var(--brand-icon)' }} />
-          Settings
-        </button>
-
-        {/* TOKEN USAGE module stacked vertically directly below Settings at the very bottom */}
-        <UsageCard
-          isDepleting={isDepletingTokens}
-          maxTokens={maxTokens}
-          tokensRemaining={tokensRemaining}
-          tokensUsed={tokensUsed}
-        />
-      </div>
+      <p className="shrink-0 border-t px-1 pt-3 text-[11px] leading-4" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+        PDF attachments are available from the message composer.
+      </p>
     </div>
   )
 }

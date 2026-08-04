@@ -1,16 +1,12 @@
 import axios from 'axios'
 import api from './axios'
-import {
-  resolveSpecialist,
-  type AgentRequestContext,
-} from '../types/agent'
+import { resolveSpecialist } from '../types/agent'
 import type {
   APIError,
   Agent,
   ChatResponse,
   Conversation,
   Message,
-  RagAskResponse,
   RagUploadResponse,
 } from '../types/chat'
 
@@ -32,18 +28,7 @@ interface StreamEvent {
 interface StreamHandlers {
   onChunk: (chunk: string) => void
   onAgent?: (agent: Agent) => void
-}
-
-function createRoutedMessage(message: string, context: AgentRequestContext): string {
-  return [
-    'Internal routing context:',
-    `Selected specialist: ${context.selectedAgent.name} (${context.selectedAgent.role}).`,
-    `Allowed specialists for this session: ${context.allowedAgentIds.join(', ')}.`,
-    `Selected specialist capabilities: ${context.capabilities.join(', ')}.`,
-    'Keep the user question exact and answer it through the selected specialist domain.',
-    '',
-    `User question: ${message}`,
-  ].join('\n')
+  onDone?: () => void
 }
 
 function normalizeChatResponse(
@@ -143,52 +128,46 @@ export function uploadRagFile(
   })
 }
 
-export function askRagFile(
-  question: string,
-  conversationId: string,
-  k = 5,
-): Promise<RagAskResponse> {
-  return request(async () => {
-    const response = await api.post<RagAskResponse>('/rag/ask', {
-      question,
-      session_id: conversationId,
-      k,
-    })
-    const agent = resolveSpecialist(response.data.agent) ?? response.data.agent
-    return {
-      ...response.data,
-      agent,
-    }
-  })
-}
-
-
-
 export async function streamMessage(
   message: string,
   conversationId: string,
-  agentContext: AgentRequestContext,
-  { onAgent, onChunk }: StreamHandlers,
+  { onAgent, onChunk, onDone }: StreamHandlers,
+  signal?: AbortSignal,
 ): Promise<Agent> {
+  const controller = new AbortController()
+  let timeoutMessage = ''
+  let responseTimer: number | undefined
+  const connectionTimer = window.setTimeout(() => {
+    timeoutMessage = 'The connection timed out. Please try again.'
+    controller.abort()
+  }, 15_000)
+  const abortFromCaller = () => controller.abort()
+  signal?.addEventListener('abort', abortFromCaller, { once: true })
+
+  const resetResponseTimer = () => {
+    window.clearTimeout(responseTimer)
+    responseTimer = window.setTimeout(() => {
+      timeoutMessage = 'The response timed out. Please try again.'
+      controller.abort()
+    }, 30_000)
+  }
+
   try {
     const baseURL = api.defaults.baseURL ?? ''
     const response = await fetch(`${baseURL}/chat/stream`, {
       method: 'POST',
       headers: {
         Accept: 'text/event-stream',
+        'Cache-Control': 'no-cache',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        message: createRoutedMessage(message, agentContext),
+        message,
         session_id: conversationId,
-        selected_agent: agentContext.selectedAgent,
-        agent_context: {
-          capabilities: agentContext.capabilities,
-          allowed_agent_ids: agentContext.allowedAgentIds,
-          mode: agentContext.mode,
-        },
       }),
+      signal: controller.signal,
     })
+    window.clearTimeout(connectionTimer)
 
     if (!response.ok) {
       const errorBody = (await response.json().catch(() => null)) as
@@ -214,6 +193,7 @@ export async function streamMessage(
     const decoder = new TextDecoder()
     let buffer = ''
     let respondingAgent: Agent | undefined
+    let streamDone = false
 
     const processEvent = (rawEvent: string) => {
       const data = rawEvent
@@ -227,7 +207,7 @@ export async function streamMessage(
       const event = JSON.parse(data) as StreamEvent
       if (event.error) {
         throw {
-          message: 'The response stream was interrupted. Please retry.',
+          message: event.error,
           retryable: true,
         } satisfies APIError
       }
@@ -242,10 +222,16 @@ export async function streamMessage(
           onAgent?.(specialist)
         }
       }
+      if (event.done) {
+        streamDone = true
+        onDone?.()
+      }
     }
 
+    resetResponseTimer()
     while (true) {
       const { value, done } = await reader.read()
+      resetResponseTimer()
       buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n')
 
       let eventBoundary = buffer.indexOf('\n\n')
@@ -255,7 +241,7 @@ export async function streamMessage(
         eventBoundary = buffer.indexOf('\n\n')
       }
 
-      if (done) break
+      if (done || streamDone) break
     }
 
     if (buffer.trim()) processEvent(buffer)
@@ -269,6 +255,16 @@ export async function streamMessage(
 
     return respondingAgent
   } catch (error: unknown) {
+    if (signal?.aborted) {
+      throw {
+        message: 'Response stopped.',
+        retryable: true,
+        aborted: true,
+      } satisfies APIError
+    }
+    if (timeoutMessage) {
+      throw { message: timeoutMessage, retryable: true } satisfies APIError
+    }
     if (
       typeof error === 'object' &&
       error !== null &&
@@ -282,6 +278,10 @@ export async function streamMessage(
       message: 'The response stream disconnected. Please try again.',
       retryable: true,
     } satisfies APIError
+  } finally {
+    window.clearTimeout(connectionTimer)
+    window.clearTimeout(responseTimer)
+    signal?.removeEventListener('abort', abortFromCaller)
   }
 }
 
