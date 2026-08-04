@@ -1,4 +1,4 @@
-import { ArrowUp, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import {
   forwardRef,
   useImperativeHandle,
@@ -16,14 +16,6 @@ export interface ChatInputProps {
   disabled?: boolean
   onChange: (value: string) => void
   onSend: (message: string) => void
-  isStreaming?: boolean
-  onStop?: () => void
-  attachmentName?: string
-  onRemoveAttachment?: () => void
-  onUploadPdf?: (file: File) => void
-  isUploadingPdf?: boolean
-  error?: string | null
-  onClearError?: () => void
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
@@ -33,19 +25,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       disabled = false,
       onChange,
       onSend,
-      isStreaming = false,
-      onStop,
-      attachmentName,
-      onRemoveAttachment,
-      onUploadPdf,
-      isUploadingPdf = false,
-      error,
-      onClearError,
     },
     forwardedRef,
   ) {
     const textareaRef = useRef<HTMLTextAreaElement>(null)
-    const fileInputRef = useRef<HTMLInputElement>(null)
     const canSend = !disabled && Boolean(value.trim())
 
     useImperativeHandle(
@@ -88,19 +71,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
         }}
       >
-        <div className="mx-auto w-full max-w-[800px]">
-          {attachmentName ? (
-            <div className="mb-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-xs" style={{ background: 'var(--bg-container-high)', color: 'var(--text-secondary)' }}>
-              <Paperclip aria-hidden="true" className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate" title={attachmentName}>{attachmentName}</span>
-              <span className="shrink-0" style={{ color: 'var(--color-success)' }}>Indexed</span>
-              <button aria-label="Hide attached PDF from this device" className="flex size-9 items-center justify-center rounded-md" onClick={onRemoveAttachment} title="Hide local attachment" type="button">
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            </div>
-          ) : null}
-          {error ? <div className="mb-2 flex min-h-11 items-center gap-2 rounded-lg px-3 text-xs" role="alert" style={{ background: 'rgba(239, 68, 68, 0.12)', color: 'var(--color-danger)' }}><span className="min-w-0 flex-1">{error}</span><button aria-label="Dismiss error" className="flex size-9 items-center justify-center" onClick={onClearError} type="button"><X aria-hidden="true" className="size-4" /></button></div> : null}
-          <input accept="application/pdf,.pdf" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) onUploadPdf?.(file); event.currentTarget.value = '' }} ref={fileInputRef} type="file" />
+        <div className="mx-auto w-full max-w-[920px]">
           {/* Main input container */}
           <div
             className="rounded-2xl p-2 transition-all duration-200"
@@ -126,14 +97,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
           >
             {/* Input row */}
             <div className="flex items-end gap-2 px-2">
-              <button aria-label="Attach PDF" className="flex size-11 shrink-0 items-center justify-center rounded-lg" disabled={isUploadingPdf || isStreaming} onClick={() => fileInputRef.current?.click()} style={{ color: 'var(--text-secondary)' }} title="Attach PDF" type="button">
-                <Paperclip aria-hidden="true" className="size-5" />
-              </button>
               {/* Textarea */}
               <textarea
                 aria-label="Message AI Assistant"
                 className="max-h-40 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-2 text-sm leading-6 outline-none sm:text-base"
-                disabled={disabled || isStreaming}
+                disabled={disabled}
                 onChange={(event) => onChange(event.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Message AI Assistant..."
@@ -145,16 +113,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                 value={value}
               />
 
-              {isStreaming ? (
-                <button aria-label="Stop generating" className="flex size-11 shrink-0 items-center justify-center rounded-lg" onClick={onStop} style={{ background: 'var(--color-danger)', color: 'white' }} title="Stop generating" type="button">
-                  <Square aria-hidden="true" className="size-4 fill-current" />
-                </button>
-              ) : null}
               {/* Send button */}
               <button
                 aria-label="Send message"
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg shadow-sm transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-35"
-                disabled={!canSend || isUploadingPdf}
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl shadow-sm transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-35"
+                disabled={!canSend}
                 onClick={submitMessage}
                 onMouseEnter={(e) => {
                   if (canSend) {

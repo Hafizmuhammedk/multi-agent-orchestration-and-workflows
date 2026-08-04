@@ -1,4 +1,4 @@
-import { FileCheck } from 'lucide-react'
+import { FileCheck, Sparkles } from 'lucide-react'
 import type { Agent, RagUploadResponse } from '../../types/chat'
 
 const agentGreetings: Record<string, string> = {
@@ -7,7 +7,13 @@ const agentGreetings: Record<string, string> = {
   'financial-manager':
     "Hi! I'm Simon, your Financial Manager. I can answer all your questions about course fees, EMI options, pricing, and scholarships. What would you like to know?",
   'web-mentor':
-    'Answers questions using information from PDFs uploaded to this conversation.',
+    "Welcome! I'm Ethan, your AI & Web Mentor. I'm ready to analyze your document and answer questions based on your uploaded PDF context.",
+}
+
+const agentHandles: Record<string, string[]> = {
+  'course-advisor': ['Courses', 'Admissions', 'Learning Path', 'Certifications'],
+  'financial-manager': ['Fees', 'EMI', 'Pricing', 'Scholarships'],
+  'web-mentor': ['Document analyzing', 'Debugging', 'React', 'MERN', 'Code Review'],
 }
 
 interface AgentWelcomeBannerProps {
@@ -20,10 +26,10 @@ export function AgentWelcomeBanner({
   uploadedPdf,
 }: AgentWelcomeBannerProps) {
   const agentKey = specialist.id || 'course-advisor'
-  const isDocumentAssistant = agentKey === 'web-mentor'
   const greeting =
     agentGreetings[agentKey] ||
     `Hello! I'm ${specialist.name}, your ${specialist.role}. How can I assist you today?`
+  const handles = agentHandles[agentKey] || []
   const initial = specialist.name ? specialist.name.charAt(0).toUpperCase() : 'A'
 
   return (
@@ -64,7 +70,7 @@ export function AgentWelcomeBanner({
                 border: '1px solid var(--border-subtle)',
               }}
             >
-              {isDocumentAssistant ? 'Document Assistant' : specialist.role}
+              {specialist.role}
             </span>
           </div>
 
@@ -77,7 +83,7 @@ export function AgentWelcomeBanner({
         </div>
       </div>
 
-      {/* Uploaded document */}
+      {/* RAG Details Box for Ethan / PDF Session */}
       {uploadedPdf ? (
         <div
           className="mt-4 flex flex-col gap-2 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between"
@@ -113,7 +119,8 @@ export function AgentWelcomeBanner({
                     border: '1px solid rgba(34, 197, 94, 0.25)',
                   }}
                 >
-                  Indexed
+                  <Sparkles className="size-2.5" />
+                  Ethan RAG Active
                 </span>
               </div>
               <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -123,7 +130,24 @@ export function AgentWelcomeBanner({
             </div>
           </div>
         </div>
-      ) : null}
+      ) : (
+        /* Agent Capabilities & Handles for Alex / Simon */
+        <div className="mt-4 flex flex-wrap gap-1.5 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          {handles.map((handle) => (
+            <span
+              className="rounded-lg px-2.5 py-1 text-xs font-medium"
+              key={handle}
+              style={{
+                background: 'var(--bg-container-high)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {handle}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

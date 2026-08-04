@@ -8,12 +8,7 @@ from typing import Literal, cast
 AgentName = Literal["Alex", "Simon", "Ethan"]
 
 _PDF_RE = re.compile(
-<<<<<<< HEAD
     r"\b(pdf|document|attachment|attached|uploaded|upload|report|file content|"
-=======
-    r"\b(pdf|document|attachment|attached|uploaded|upload|report|brochure|resume|"
-    r"cv|transcript|manual|handbook|file content|"
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
     r"from (?:the|my|this) file|in (?:the|my|this) file)\b",
     re.IGNORECASE,
 )
@@ -26,15 +21,6 @@ _FINANCIAL_RE = re.compile(
     r"someone (?:to )?call me)\b",
     re.IGNORECASE,
 )
-<<<<<<< HEAD
-=======
-_CONTACT_REQUEST_RE = re.compile(
-    r"\b(book|arrange|schedule|request|need|want|please)\b.*\b(consultation|"
-    r"counselling|counseling|counsellor|counselor|advisor|call|phone call)\b|"
-    r"\b(reach out|get in touch|ring me|phone me)\b",
-    re.IGNORECASE,
-)
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 _COURSE_RE = re.compile(
     r"\b(course|courses|program|programme|syllabus|curriculum|admissions?|"
     r"enrollment|enrolment|batch|schedule|certification|certificate|career|"
@@ -43,16 +29,6 @@ _COURSE_RE = re.compile(
     r"topics?|eligibility|eligible|apply|join|classes|start date|job)\b",
     re.IGNORECASE,
 )
-<<<<<<< HEAD
-=======
-_STUDENT_RECORD_RE = re.compile(
-    r"\b(students?|learners?)\b.*\b(details?|records?|profile|profiles?|info|"
-    r"information|data|id|ids?)\b|"
-    r"\b(details?|records?|profile|profiles?|info|information|data)\b.*\b"
-    r"(students?|learners?)\b",
-    re.IGNORECASE,
-)
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 _PHONE_RE = re.compile(r"(?:^|\s)\+?\d[\d\s().-]{7,}\d(?:\s|$)")
 
@@ -69,15 +45,8 @@ def route_agent(message: str, previous_agent: str | None = None) -> AgentName:
 
     if _PDF_RE.search(normalized):
         return "Ethan"
-<<<<<<< HEAD
     if _FINANCIAL_RE.search(normalized):
         return "Simon"
-=======
-    if _FINANCIAL_RE.search(normalized) or _CONTACT_REQUEST_RE.search(normalized):
-        return "Simon"
-    if _STUDENT_RECORD_RE.search(normalized):
-        return "Alex"
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
     if _COURSE_RE.search(normalized):
         return "Alex"
 

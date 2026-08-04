@@ -13,7 +13,7 @@ interface MessageListProps {
   isWelcomeView?: boolean
   isTyping: boolean
   onFeedback?: (messageId: string, feedback: MessageFeedback | null) => void
-  onRegenerate?: (messageId: string) => void
+  onRegenerate: (messageId: string) => void
   onSuggestedQuestion: (question: string) => void
 }
 
@@ -44,11 +44,11 @@ export function MessageList({
           'radial-gradient(ellipse 80% 35% at 50% 0%, var(--accent-bg) 0%, transparent 100%)',
       }}
     >
-      <div className="mx-auto flex min-h-full w-full max-w-[800px] flex-col">
+      <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col">
         {isWelcomeView ? (
           <SuggestedQuestions onSelect={onSuggestedQuestion} />
         ) : (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-6">
             {specialist ? (
               <AgentWelcomeBanner
                 specialist={specialist}
@@ -75,7 +75,7 @@ export function MessageList({
                   }
                   attachments={message.attachments}
                   onRegenerate={
-                    message.role === 'assistant' && onRegenerate
+                    message.role === 'assistant'
                       ? () => onRegenerate(message.id)
                       : undefined
                   }

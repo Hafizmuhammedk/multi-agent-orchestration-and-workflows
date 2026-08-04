@@ -27,8 +27,14 @@ MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
     """Create and return the Ethan PDF RAG agent."""
 
-    def search_document(question: str) -> str:
-        """Search the current conversation's uploaded PDF for one question."""
+    def answer_uploaded_pdf_question(question: str) -> str:
+        """Answer a question using only PDFs uploaded to this conversation.
+
+        Always call this before answering questions about a PDF, document,
+        attachment, uploaded file, curriculum, policy, or other file content.
+        If the answer is not present in the uploaded PDF context, return
+        "I don't know."
+        """
         logger.info(
             "Ethan PDF RAG lookup requested - session_id=%s, question_length=%d",
             session_id,
@@ -38,11 +44,11 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
             from app.rag.inference import ask_question
 
             return ask_question(question, namespace=session_id)
-        except Exception:
+        except Exception as exc:
             logger.exception("Ethan PDF RAG lookup failed")
             return (
-                "I don't know from the uploaded document. Please make sure a PDF "
-                "has been uploaded for this conversation and try again."
+                "I don't know. I could not access the uploaded PDF knowledge base "
+                f"for this conversation: {exc}"
             )
 
     logger.info(
@@ -61,9 +67,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
             api_key=os.getenv("GROQ_API_KEY"),
         ),
         instructions=SYSTEM,
-        tools=[search_document],
-        tool_call_limit=1,
-        retries=2,
+        tools=[answer_uploaded_pdf_question],
         db=db,
         session_id=session_id,
         add_history_to_context=True,

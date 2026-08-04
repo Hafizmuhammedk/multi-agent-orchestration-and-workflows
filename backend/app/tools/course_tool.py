@@ -37,14 +37,8 @@ _DETAIL_FIELDS = (
     "description",
 )
 _DIRECT_COURSE_LIST_RE = re.compile(
-<<<<<<< HEAD
     r"\b(what|which|list|show|tell|share)\b.*\b(courses?|programs?|programmes?)\b|"
     r"\b(courses?|programs?|programmes?)\b.*\b(available|offer|offered|providing|provide)\b",
-=======
-    r"\b(what|which)\b.*\b(courses|programs|programmes)\b|"
-    r"\b(list|show|share)\b.*\b(courses|programs|programmes)\b|"
-    r"\b(courses|programs|programmes)\b.*\b(available|offer|offered|providing|provide)\b",
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
     re.IGNORECASE,
 )
 
@@ -101,7 +95,7 @@ def _find_skill_record(records: list[dict], folder: str) -> str:
 
 
 def _find_course_record(records: list[dict], folder: str):
-    normalized_folder = _course_lookup_key(folder)
+    normalized_folder = normalize_token(folder)
     for fields in records:
         if not _is_active_course(fields):
             continue
@@ -109,7 +103,7 @@ def _find_course_record(records: list[dict], folder: str):
             text_value(fields, "folder", "slug", "course_slug", "course slug"),
             text_value(fields, "course_name", "course name", "course", "name", "title"),
         ]
-        normalized_names = [_course_lookup_key(name) for name in names if name]
+        normalized_names = [normalize_token(name) for name in names if name]
         if normalized_folder in normalized_names:
             return fields
 
@@ -118,19 +112,10 @@ def _find_course_record(records: list[dict], folder: str):
         if not _is_active_course(fields):
             continue
         course_name = text_value(fields, "course_name", "course name", "course", "name", "title")
-        normalized_name = _course_lookup_key(course_name)
+        normalized_name = normalize_token(course_name)
         if folder_words and all(word in normalized_name for word in folder_words):
             return fields
     return None
-
-
-def _course_lookup_key(value: str) -> str:
-    """Normalize configured slugs and Airtable course names to the same key."""
-    normalized = normalize_token(value)
-    normalized = re.sub(r"\bai\b", "artificial intelligence", normalized)
-    normalized = re.sub(r"\bml\b", "machine learning", normalized)
-    normalized = re.sub(r"\bds\b", "data science", normalized)
-    return " ".join(normalized.split())
 
 
 def _record_detail(fields: dict) -> str:

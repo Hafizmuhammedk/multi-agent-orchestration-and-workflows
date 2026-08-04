@@ -1,12 +1,16 @@
 import axios from 'axios'
 import api from './axios'
-import { resolveSpecialist } from '../types/agent'
+import {
+  resolveSpecialist,
+  type AgentRequestContext,
+} from '../types/agent'
 import type {
   APIError,
   Agent,
   ChatResponse,
   Conversation,
   Message,
+  RagAskResponse,
   RagUploadResponse,
 } from '../types/chat'
 
@@ -28,7 +32,18 @@ interface StreamEvent {
 interface StreamHandlers {
   onChunk: (chunk: string) => void
   onAgent?: (agent: Agent) => void
-  onDone?: () => void
+}
+
+function createRoutedMessage(message: string, context: AgentRequestContext): string {
+  return [
+    'Internal routing context:',
+    `Selected specialist: ${context.selectedAgent.name} (${context.selectedAgent.role}).`,
+    `Allowed specialists for this session: ${context.allowedAgentIds.join(', ')}.`,
+    `Selected specialist capabilities: ${context.capabilities.join(', ')}.`,
+    'Keep the user question exact and answer it through the selected specialist domain.',
+    '',
+    `User question: ${message}`,
+  ].join('\n')
 }
 
 function normalizeChatResponse(
@@ -128,17 +143,33 @@ export function uploadRagFile(
   })
 }
 
+export function askRagFile(
+  question: string,
+  conversationId: string,
+  k = 5,
+): Promise<RagAskResponse> {
+  return request(async () => {
+    const response = await api.post<RagAskResponse>('/rag/ask', {
+      question,
+      session_id: conversationId,
+      k,
+    })
+    const agent = resolveSpecialist(response.data.agent) ?? response.data.agent
+    return {
+      ...response.data,
+      agent,
+    }
+  })
+}
+
+
+
 export async function streamMessage(
   message: string,
   conversationId: string,
-  { onAgent, onChunk, onDone }: StreamHandlers,
-  signal?: AbortSignal,
-  timeoutMs = 90_000,
+  agentContext: AgentRequestContext,
+  { onAgent, onChunk }: StreamHandlers,
 ): Promise<Agent> {
-  const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort('timeout'), timeoutMs)
-  const cancel = () => controller.abort(signal?.reason ?? 'cancelled')
-  signal?.addEventListener('abort', cancel, { once: true })
   try {
     const baseURL = api.defaults.baseURL ?? ''
     const response = await fetch(`${baseURL}/chat/stream`, {
@@ -148,10 +179,15 @@ export async function streamMessage(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        message,
+        message: createRoutedMessage(message, agentContext),
         session_id: conversationId,
+        selected_agent: agentContext.selectedAgent,
+        agent_context: {
+          capabilities: agentContext.capabilities,
+          allowed_agent_ids: agentContext.allowedAgentIds,
+          mode: agentContext.mode,
+        },
       }),
-      signal: controller.signal,
     })
 
     if (!response.ok) {
@@ -191,7 +227,7 @@ export async function streamMessage(
       const event = JSON.parse(data) as StreamEvent
       if (event.error) {
         throw {
-          message: event.error,
+          message: 'The response stream was interrupted. Please retry.',
           retryable: true,
         } satisfies APIError
       }
@@ -206,7 +242,6 @@ export async function streamMessage(
           onAgent?.(specialist)
         }
       }
-      if (event.done) onDone?.()
     }
 
     while (true) {
@@ -234,14 +269,6 @@ export async function streamMessage(
 
     return respondingAgent
   } catch (error: unknown) {
-    if (controller.signal.aborted) {
-      throw {
-        message: controller.signal.reason === 'timeout'
-          ? 'The response took too long. Please try again.'
-          : 'Response stopped.',
-        retryable: controller.signal.reason === 'timeout',
-      } satisfies APIError
-    }
     if (
       typeof error === 'object' &&
       error !== null &&
@@ -255,9 +282,6 @@ export async function streamMessage(
       message: 'The response stream disconnected. Please try again.',
       retryable: true,
     } satisfies APIError
-  } finally {
-    window.clearTimeout(timeout)
-    signal?.removeEventListener('abort', cancel)
   }
 }
 

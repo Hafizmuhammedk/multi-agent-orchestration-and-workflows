@@ -21,12 +21,7 @@ Customer requests follow this priority:
 ```text
 Customer query
   -> Redis response cache lookup
-<<<<<<< HEAD
   -> cache hit: return immediately without LLM, agent, or database lookup
-=======
-  -> cache hit: skip LLM, agent, Airtable, and RAG work
-  -> persist the cached user/assistant turn in conversation history
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
   -> cache miss: validate/load conversation context
   -> AI agent / LLM processing
   -> tool or database lookup only when needed by the agent
@@ -34,7 +29,6 @@ Customer query
   -> return response
 ```
 
-<<<<<<< HEAD
 Cached responses are keyed by the request, model, and a Redis-tracked
 conversation context fingerprint. This avoids returning a response from the wrong
 chat state while still allowing fast cache hits when the same non-sensitive
@@ -42,13 +36,6 @@ request context is seen again. Requests that look customer-specific, such as
 account, payment, invoice, status, email, phone, or transaction questions, skip
 LLM response caching by default unless the code is changed to explicitly allow
 that data.
-=======
-Cached responses are keyed by session, request, model, conversation context, and
-uploaded-document revision. Cache entries therefore cannot cross conversations,
-and uploading or replacing a PDF invalidates old Ethan answers. Requests or
-responses containing personal-data indicators, email addresses, phone numbers,
-student records, account data, or payment data are never response-cached.
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 
 The Python client is included in `requirements.txt`:
 
@@ -70,12 +57,6 @@ REDIS_ENABLED=true
 LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
-STREAM_CHUNK_SIZE=32
-
-APP_ENV=development
-API_AUTH_TOKEN=
-MAX_PDF_UPLOAD_BYTES=10485760
-RAG_SCORE_THRESHOLD=0.55
 ```
 
 The backend automatically identifies the user's need and routes each request to
@@ -85,49 +66,14 @@ PDF questions. Users do not need to mention an agent by name. Short replies such
 as contact details or "yes" remain with the specialist from the previous turn.
 
 Common fee and course-list questions use direct Airtable responses to avoid an
-<<<<<<< HEAD
 unnecessary model call. Other Alex and Ethan responses stream incrementally so
 the first generated text reaches the client without waiting for completion.
 Validated Simon responses and Redis cache hits are also emitted as multiple SSE
 chunks. Set `STREAM_CHUNK_SIZE` to control completed-response chunk size; it
 defaults to `32` characters.
-=======
-unnecessary model call. Alex responses stream model output incrementally.
-Ethan streams longer answers through a safety buffer that blocks unsafe document
-content before emission. Simon validates financial answers before sending them
-as SSE chunks so unverified values cannot leak. Redis hits use the same SSE format. Set
-`STREAM_CHUNK_SIZE` to control completed-response chunk size; it defaults to `32`
-characters.
->>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 
 Set `REDIS_ENABLED=false` or leave `REDIS_URL` empty to run with the existing
 SQLite-only behavior.
-
-### API authentication
-
-Local development remains backward-compatible when `API_AUTH_TOKEN` is empty.
-For deployment, set `APP_ENV=production` and configure a strong
-`API_AUTH_TOKEN`. Production startup fails when the token is missing.
-
-Authenticated clients may send either header:
-
-```text
-X-API-Key: <API_AUTH_TOKEN>
-Authorization: Bearer <API_AUTH_TOKEN>
-```
-
-The health endpoint and API documentation remain accessible without the token.
-Do not commit the real token or expose it in browser source; a production proxy
-or server-side client should attach it.
-
-### PDF RAG safety and lifecycle
-
-- PDFs are size-limited and validated by extension and PDF signature.
-- PDF parsing, embeddings, retrieval, and cleanup run outside FastAPI's event loop.
-- Retrieval rejects chunks below `RAG_SCORE_THRESHOLD`.
-- Ethan blocks code, commands, private records, internal details, and document prompt injection.
-- Re-uploading the same filename replaces its vectors instead of duplicating them.
-- Deleting a conversation removes Redis state, agent history, local PDFs, and its Pinecone namespace.
 
 ### Install Redis on macOS
 
@@ -227,7 +173,7 @@ curl http://localhost:8000/
 Use the frontend normally, then inspect Redis keys:
 
 ```bash
-redis-cli --scan --pattern 'mentrex:*'
+redis-cli keys 'mentrex:*'
 ```
 
 Expected key examples:

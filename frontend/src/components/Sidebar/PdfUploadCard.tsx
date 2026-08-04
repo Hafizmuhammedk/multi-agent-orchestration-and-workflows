@@ -15,7 +15,7 @@ import {
 } from 'react'
 import type { RagUploadResponse } from '../../types/chat'
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
 
 interface PdfUploadCardProps {
   uploadedPdf?: RagUploadResponse | null
@@ -56,7 +56,7 @@ export function PdfUploadCard({
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setLocalError('PDF must be 10 MB or smaller.')
+      setLocalError('File exceeds the 50 MB size limit.')
       return
     }
 
@@ -129,7 +129,7 @@ export function PdfUploadCard({
             className="truncate text-xs font-semibold uppercase tracking-[0.08em]"
             style={{ color: 'var(--text-primary)' }}
           >
-            Document upload
+            Ethan RAG Ingestion
           </h2>
         </div>
         <span
@@ -268,10 +268,10 @@ export function PdfUploadCard({
             <FileUp className="size-4" style={{ color: 'var(--accent-bright)' }} />
           </div>
           <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-            Attach a PDF
+            Upload PDF for Ethan
           </p>
           <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-            Drag & drop or click to upload (PDF max 10 MB)
+            Drag & drop or click to upload (PDF max 50MB)
           </p>
         </div>
       )}

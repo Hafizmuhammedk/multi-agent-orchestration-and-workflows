@@ -25,7 +25,7 @@ export function MessageActions({
 
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-1 pt-2 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+      className="mt-4 flex flex-wrap items-center gap-1 pt-3"
       style={{ borderTop: '1px solid var(--border-subtle)' }}
     >
       <CopyButton
