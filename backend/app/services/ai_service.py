@@ -269,6 +269,10 @@ class AIService:
         context_fingerprint: str | None = None,
     ) -> tuple[str, Agent]:
         """Run one selected specialist and return its response and identity."""
+        cached = self.get_cached_response(message, session_id, context_fingerprint)
+        if cached:
+            return cached
+
         direct_fee_response = await asyncio.to_thread(
             direct_airtable_fee_response,
             message,
@@ -276,6 +280,13 @@ class AIService:
         if direct_fee_response:
             selected_agent = AGENTS_BY_NAME["Simon"]
             self.set_session_agent(session_id, selected_agent)
+            self.set_cached_response(
+                message,
+                session_id,
+                context_fingerprint,
+                direct_fee_response,
+                selected_agent,
+            )
             logger.info(
                 "chat() delivered direct Airtable fee response - %d chars",
                 len(direct_fee_response),
@@ -301,10 +312,6 @@ class AIService:
                 len(direct_course_response),
             )
             return direct_course_response, selected_agent
-
-        cached = self.get_cached_response(message, session_id, context_fingerprint)
-        if cached:
-            return cached
 
         selected_agent = self.select_agent(message, session_id)
         specialist = await self._get_specialist(session_id, selected_agent.name)
@@ -344,19 +351,35 @@ class AIService:
         context_fingerprint: str | None = None,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Run one selected specialist and yield its content and identity."""
+        cached = self.get_cached_response(message, session_id, context_fingerprint)
+        if cached:
+            response, agent = cached
+            for chunk in iter_response_chunks(response):
+                yield chunk, None
+            yield "", agent
+            return
+
         direct_fee_response = await asyncio.to_thread(
             direct_airtable_fee_response,
             message,
         )
         if direct_fee_response:
+            selected_agent = AGENTS_BY_NAME["Simon"]
+            self.set_session_agent(session_id, selected_agent)
+            self.set_cached_response(
+                message,
+                session_id,
+                context_fingerprint,
+                direct_fee_response,
+                selected_agent,
+            )
             logger.info(
                 "stream() delivered direct Airtable fee response - %d chars",
                 len(direct_fee_response),
             )
             for chunk in iter_response_chunks(direct_fee_response):
                 yield chunk, None
-            self.set_session_agent(session_id, AGENTS_BY_NAME["Simon"])
-            yield "", AGENTS_BY_NAME["Simon"]
+            yield "", selected_agent
             return
 
         direct_course_response = await asyncio.to_thread(
@@ -380,14 +403,6 @@ class AIService:
             for chunk in iter_response_chunks(direct_course_response):
                 yield chunk, None
             yield "", selected_agent
-            return
-
-        cached = self.get_cached_response(message, session_id, context_fingerprint)
-        if cached:
-            response, agent = cached
-            for chunk in iter_response_chunks(response):
-                yield chunk, None
-            yield "", agent
             return
 
         selected_agent = self.select_agent(message, session_id)
