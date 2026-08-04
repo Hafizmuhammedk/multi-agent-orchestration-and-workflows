@@ -12,7 +12,7 @@ logger = get_logger(__name__)
 
 _FEE_TABLES = ("Fees", "fees", "fee", "course_fees", "Course Fees")
 _ALL_FEES_RE = re.compile(
-    r"\b(all|every|available|list|show|share|tell|know|what)\b.*\b("
+    r"\b(all|every|available|list|show|share)\b.*\b("
     r"fee|fees|price|pricing|cost|tuition|payment|payments|plan|plans"
     r")\b|\b(fee|fees|price|pricing|cost|tuition|payment|payments|plan|plans)"
     r"\b.*\b(all|every|available|list|show|share)\b",
