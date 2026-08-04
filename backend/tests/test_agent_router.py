@@ -13,6 +13,8 @@ class AgentRouterTests(unittest.TestCase):
             "How much is it?",
             "Is it affordable for my budget?",
             "Please have someone call me",
+            "Book a counselling call",
+            "Please reach out to me",
         ):
             with self.subTest(message=message):
                 self.assertEqual(route_agent(message), "Simon")
@@ -26,6 +28,8 @@ class AgentRouterTests(unittest.TestCase):
             "I want to learn web development",
             "Help me choose what to study",
             "Am I eligible to apply?",
+            "give students details",
+            "give me Student 012 details",
         ):
             with self.subTest(message=message):
                 self.assertEqual(route_agent(message), "Alex")
@@ -36,6 +40,8 @@ class AgentRouterTests(unittest.TestCase):
             "What does my attachment say?",
             "Find the fee stated in this document",
             "Can you explain this report?",
+            "What does the brochure say?",
+            "Review my resume",
         ):
             with self.subTest(message=message):
                 self.assertEqual(route_agent(message), "Ethan")
@@ -50,6 +56,7 @@ class AgentRouterTests(unittest.TestCase):
         self.assertEqual(route_agent("Show my uploaded PDF", "Simon"), "Ethan")
         self.assertEqual(route_agent("What is the course fee?", "Ethan"), "Simon")
         self.assertEqual(route_agent("Tell me about admissions", "Simon"), "Alex")
+        self.assertEqual(route_agent("give me Student 012 details", "Ethan"), "Alex")
 
     def test_general_or_unclear_requests_default_to_alex(self):
         self.assertEqual(route_agent("Hello"), "Alex")
