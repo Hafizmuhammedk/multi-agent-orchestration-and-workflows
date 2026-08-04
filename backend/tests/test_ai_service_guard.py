@@ -1,5 +1,9 @@
 import unittest
+<<<<<<< HEAD
 from unittest.mock import AsyncMock, patch
+=======
+from unittest.mock import AsyncMock, Mock, patch
+>>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 
 from agno.run.agent import RunContentEvent
 
@@ -7,7 +11,13 @@ from app.schemas.chat import Agent
 from app.services.ai_service import (
     AGENTS_BY_NAME,
     AIService,
+<<<<<<< HEAD
     _guard_response_for_agent,
+=======
+    _direct_student_record_response,
+    _guard_response_for_agent,
+    _is_cacheable_customer_request,
+>>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
     iter_response_chunks,
 )
 
@@ -56,7 +66,112 @@ class AgentResponseGuardTests(unittest.TestCase):
         guard.assert_called_once_with("How much is it?", "INR 123")
 
 
+<<<<<<< HEAD
 class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
+=======
+class StudentRecordRequestTests(unittest.TestCase):
+    def test_student_record_requests_are_not_cacheable(self):
+        self.assertFalse(_is_cacheable_customer_request("give students details"))
+        self.assertFalse(_is_cacheable_customer_request("give me Student 012 details"))
+
+    def test_student_record_request_has_direct_alex_response(self):
+        response = _direct_student_record_response("give me Student 012 details")
+
+        self.assertIsNotNone(response)
+        self.assertIn("Alex here", response)
+        self.assertIn("student records", response)
+
+
+class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
+    @patch("app.services.ai_service.direct_airtable_course_response")
+    @patch("app.services.ai_service.direct_airtable_fee_response")
+    async def test_stream_returns_cache_before_airtable(self, fee, course):
+        service = AIService()
+        alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
+        service.get_cached_response = lambda *args: ("Cached response", alex)
+
+        events = [
+            event
+            async for event in service.stream(
+                "Which courses are providing?",
+                "test-session",
+            )
+        ]
+
+        self.assertEqual(events, [("Cached response", None), ("", alex)])
+        fee.assert_not_called()
+        course.assert_not_called()
+
+    @patch("app.services.ai_service.direct_airtable_course_response")
+    @patch("app.services.ai_service.direct_airtable_fee_response")
+    async def test_chat_returns_cache_before_airtable(self, fee, course):
+        service = AIService()
+        alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
+        service.get_cached_response = lambda *args: ("Cached response", alex)
+
+        response, agent = await service.chat(
+            "Which courses are providing?",
+            "test-session",
+        )
+
+        self.assertEqual(response, "Cached response")
+        self.assertEqual(agent, alex)
+        fee.assert_not_called()
+        course.assert_not_called()
+
+    @patch("app.services.ai_service.direct_airtable_course_response")
+    @patch("app.services.ai_service.direct_airtable_fee_response")
+    async def test_student_record_request_uses_direct_alex_response(self, fee, course):
+        service = AIService()
+        service.set_session_agent = Mock()
+        service.get_cached_response = lambda *args: None
+
+        events = [
+            event
+            async for event in service.stream(
+                "give me Student 012 details",
+                "test-session",
+            )
+        ]
+
+        response = "".join(chunk for chunk, _ in events)
+        self.assertIn("Alex here", response)
+        self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Alex"]))
+        service.set_session_agent.assert_called_once_with(
+            "test-session",
+            AGENTS_BY_NAME["Alex"],
+        )
+        fee.assert_not_called()
+        course.assert_not_called()
+
+    @patch("app.services.ai_service.direct_airtable_fee_response")
+    async def test_direct_simon_response_is_cached(self, fee):
+        fee.return_value = "A" * 70
+        service = AIService()
+        service.set_session_agent = lambda *args: None
+        service.get_cached_response = lambda *args: None
+        service.set_cached_response = Mock()
+
+        events = [
+            event
+            async for event in service.stream(
+                "What is the fee?",
+                "test-session",
+                context_fingerprint="abc",
+            )
+        ]
+
+        self.assertEqual([len(chunk) for chunk, _ in events[:-1]], [32, 32, 6])
+        self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
+        service.set_cached_response.assert_called_once_with(
+            "What is the fee?",
+            "test-session",
+            "abc",
+            "A" * 70,
+            AGENTS_BY_NAME["Simon"],
+        )
+
+>>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
     @patch("app.services.ai_service.direct_airtable_course_response", return_value=None)
     @patch("app.services.ai_service.direct_airtable_fee_response", return_value=None)
     async def test_alex_chunks_are_yielded_incrementally(self, _fee, _course):
@@ -88,6 +203,10 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
     async def test_direct_simon_response_is_split_into_chunks(self, _fee):
         service = AIService()
         service.set_session_agent = lambda *args: None
+<<<<<<< HEAD
+=======
+        service.get_cached_response = lambda *args: None
+>>>>>>> d1273729262c870f9c7c37034f30aba4d925fa04
 
         events = [
             event

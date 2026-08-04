@@ -2,11 +2,8 @@ import { Plus, Settings, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
-import { PdfUploadCard } from './PdfUploadCard'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
-import { UsageCard } from './UsageCard'
-import type { RagUploadResponse } from '../../types/chat'
 
 const pinnedChatsSessionKey = 'ai-assistant-pinned-chats'
 const favoriteChatsSessionKey = 'ai-assistant-favorite-chats'
@@ -27,20 +24,6 @@ interface SidebarProps {
   onChatRename: (chatId: string, title: string) => void
   onChatSelect: (chatId: string) => void
   onNewChat: () => void
-  uploadedPdf?: RagUploadResponse | null
-  isPdfChatActive?: boolean
-  isUploadingPdf?: boolean
-  pdfUploadProgress?: number
-  pdfUploadError?: string | null
-  onUploadPdf?: (file: File) => void
-  onRemovePdf?: () => void
-  onStartPdfChat?: () => void
-  onClearPdfError?: () => void
-  // Real-time Token Tracking Props
-  tokensRemaining: number
-  maxTokens: number
-  tokensUsed: number
-  isDepletingTokens?: boolean
 }
 
 export function Sidebar({
@@ -51,19 +34,6 @@ export function Sidebar({
   onChatRename,
   onChatSelect,
   onNewChat,
-  uploadedPdf,
-  isPdfChatActive,
-  isUploadingPdf,
-  pdfUploadProgress,
-  pdfUploadError,
-  onUploadPdf,
-  onRemovePdf,
-  onStartPdfChat,
-  onClearPdfError,
-  tokensRemaining,
-  maxTokens,
-  tokensUsed,
-  isDepletingTokens = false,
 }: SidebarProps) {
   const [searchValue, setSearchValue] = useState('')
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null)
@@ -247,25 +217,7 @@ export function Sidebar({
         />
       </div>
 
-      {/* 2. MIDDLE / CENTERED MODULE: Upload Section */}
-      <div
-        className="flex flex-col gap-2 shrink-0 py-2"
-        style={{ borderTop: '1px solid var(--border-default)' }}
-      >
-        <PdfUploadCard
-          error={pdfUploadError}
-          isChatActive={isPdfChatActive}
-          isUploading={isUploadingPdf}
-          onClearError={onClearPdfError}
-          onRemove={() => onRemovePdf?.()}
-          onStartChat={onStartPdfChat}
-          onUpload={(file) => onUploadPdf?.(file)}
-          progress={pdfUploadProgress}
-          uploadedPdf={uploadedPdf}
-        />
-      </div>
-
-      {/* 3. VERY BOTTOM MODULE: Settings (gear icon) & TOKEN USAGE stacked vertically */}
+      {/* Settings */}
       <div
         className="flex flex-col gap-2.5 shrink-0 pt-2"
         style={{ borderTop: '1px solid var(--border-default)' }}
@@ -292,13 +244,6 @@ export function Sidebar({
           Settings
         </button>
 
-        {/* TOKEN USAGE module stacked vertically directly below Settings at the very bottom */}
-        <UsageCard
-          isDepleting={isDepletingTokens}
-          maxTokens={maxTokens}
-          tokensRemaining={tokensRemaining}
-          tokensUsed={tokensUsed}
-        />
       </div>
     </div>
   )

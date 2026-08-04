@@ -110,7 +110,7 @@ export function MessageBubble({
         }}
       >
         <div
-          className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-3 shadow-sm sm:max-w-[75%]"
+          className="max-w-[85%] rounded-lg rounded-tr-sm px-3 py-2.5 sm:max-w-[75%]"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-subtle)',
@@ -135,7 +135,7 @@ export function MessageBubble({
   return (
     <article
       aria-busy={isStreaming}
-      className="flex w-full flex-col items-start"
+      className="group flex w-full flex-col items-start"
       style={{
         opacity: isVisible ? 1 : 0,
         transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
@@ -172,7 +172,7 @@ export function MessageBubble({
       {/* Message bubble */}
       <div
         aria-live="polite"
-        className="w-full rounded-2xl rounded-tl-sm p-4 sm:max-w-[90%] sm:p-5"
+        className="w-full rounded-lg rounded-tl-sm p-3 sm:max-w-[800px] sm:p-4"
         style={{
           background: 'var(--bg-container)',
           border: '1px solid var(--border-default)',
