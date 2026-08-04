@@ -16,6 +16,7 @@ export interface Message {
   timestamp: string
   agent?: Agent | null
   streaming?: boolean
+  error?: boolean
   attachments?: UploadedAttachment[]
 }
 
@@ -40,6 +41,7 @@ export interface APIError {
   message: string
   status?: number
   retryable: boolean
+  aborted?: boolean
 }
 
 export interface RagUploadResponse {

@@ -27,9 +27,9 @@ export const specialistDefinitions: Omit<LiveAgent, 'status'>[] = [
   {
     id: 'web-mentor',
     name: 'Ethan',
-    role: 'AI & Web Mentor',
-    initial: 'N',
-    handles: ['Document analyzing', 'Debugging', 'React', 'MERN', 'Code Review'],
+    role: 'Document Assistant',
+    initial: 'E',
+    handles: ['Uploaded PDFs'],
   },
 ]
 
@@ -38,27 +38,7 @@ export const defaultSpecialistIds: SpecialistId[] = [
   'financial-manager',
 ]
 
-const financialKeywords = /\b(fee|fees|cost|price|pricing|emi|installment|installments|payment|payments|scholarship|scholarships|discount|discounts|refund|refunds)\b/i
-
-const courseKeywords = /\b(course|courses|admission|admissions|apply|application|enroll|enrollment|registration|syllabus|batch|batches|certification|certifications|learning path|career|student service)\b/i
-
-/**
- * Default chats deliberately expose only Alex and Simon. The keyword match is
- * made before the request is sent so the UI and request context stay aligned.
- */
-export function selectDefaultSpecialist(message: string): Agent {
-  if (financialKeywords.test(message)) {
-    return specialistDefinitions.find(
-      (specialist) => specialist.id === 'financial-manager',
-    )!
-  }
-
-  if (courseKeywords.test(message)) {
-    return specialistDefinitions.find(
-      (specialist) => specialist.id === 'course-advisor',
-    )!
-  }
-
+export function getDefaultSpecialist(): Agent {
   return specialistDefinitions.find(
     (specialist) => specialist.id === 'course-advisor',
   )!

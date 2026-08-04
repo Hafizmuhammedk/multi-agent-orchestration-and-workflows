@@ -1,20 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChatHeader } from '../components/ChatHeader'
 import { AgentPanel } from '../components/AgentPanel'
+import { ChatHeader } from '../components/ChatHeader'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
 import { MessageList } from '../components/MessageList'
 import { Sidebar, type ChatHistoryEntry } from '../components/Sidebar'
 import { ChatLayout } from '../layouts/ChatLayout'
-import { useMockAgentRouting } from '../hooks/useMockAgentRouting'
-import { useTokenTracker } from '../hooks/useTokenTracker'
 import {
-  createAgentRequestContext,
-  defaultSpecialistIds,
-  selectDefaultSpecialist,
-} from '../types/agent'
-import {
-  askRagFile,
   createConversation,
   deleteConversation,
   getConversation,
@@ -23,68 +15,25 @@ import {
   streamMessage,
   uploadRagFile,
 } from '../services/chatApi'
-import type {
-  APIError,
-  Agent,
-  Message,
-  Conversation,
-  RagUploadResponse,
-} from '../types/chat'
-
-const defaultAgent: Agent = {
-  id: 'web-mentor',
-  name: 'your agent',
-  role: 'AI & Web Mentor',
-}
-
-const ethanRagAgent: Agent = {
-  id: 'web-mentor',
-  name: 'Ethan',
-  role: 'PDF RAG Agent',
-}
-
-interface PendingPdfChat {
-  conversation: Conversation
-  upload: RagUploadResponse
-}
+import { getDefaultSpecialist, specialistDefinitions } from '../types/agent'
+import type { APIError, Agent, Conversation, Message, RagUploadResponse } from '../types/chat'
 
 const sidebarSessionKey = 'ai-assistant-sidebar-open'
 const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
+const uploadedDocumentsKey = 'ai-assistant-uploaded-documents'
 
-function getInitialSidebarState() {
-  if (typeof window === 'undefined') return true
-
-  const storedState = sessionStorage.getItem(sidebarSessionKey)
-  return storedState === null ? true : storedState === 'true'
+function storedBoolean(key: string, fallback: boolean) {
+  if (typeof window === 'undefined') return fallback
+  const value = sessionStorage.getItem(key)
+  return value === null ? fallback : value === 'true'
 }
 
-function getIsDesktopViewport() {
-  return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
-}
-
-function getInitialAgentPanelState() {
-  if (typeof window === 'undefined') return true
-
-  const storedState = sessionStorage.getItem(agentPanelSessionKey)
-  return storedState === null ? true : storedState === 'true'
-}
-
-function getIsLargeViewport() {
-  return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+function viewportMatches(query: string) {
+  return typeof window !== 'undefined' && window.matchMedia(query).matches
 }
 
 function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-function createLocalConversation(): Conversation {
-  return {
-    id: createId('unavailable'),
-    title: 'New conversation',
-    group: 'Today',
-    specialist: defaultAgent,
-    messages: [],
-  }
 }
 
 function createConversationTitle(message: string) {
@@ -92,44 +41,54 @@ function createConversationTitle(message: string) {
   return normalized.length > 42 ? `${normalized.slice(0, 42)}…` : normalized
 }
 
-function friendlyError(error: unknown): string {
+function loadUploadedDocuments(): Record<string, RagUploadResponse> {
+  if (typeof window === 'undefined') return {}
+  try {
+    return JSON.parse(localStorage.getItem(uploadedDocumentsKey) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
+function normalizeConversation(conversation: Conversation): Conversation {
+  return {
+    ...conversation,
+    group: conversation.group ?? 'Today',
+    messages: conversation.messages ?? [],
+    specialist: conversation.specialist ?? getDefaultSpecialist(),
+  }
+}
+
+function errorMessage(error: unknown, context: 'chat' | 'pdf' = 'chat') {
   const apiError = error as APIError
+  if (context === 'pdf') {
+    if (apiError.status === 400) return 'This PDF could not be read.'
+    if (apiError.status === 401) return 'Your session is not authorized. Please sign in again.'
+    if (apiError.status === 404) return 'This conversation no longer exists. Start a new chat and try again.'
+    if (apiError.status === 413) return 'PDF must be 10 MB or smaller.'
+    if (apiError.status === 502) return 'Document indexing failed. Try again.'
+  }
+  if (apiError.status === 401) return 'Your session is not authorized. Please sign in again.'
+  if (apiError.status === 404) return 'This conversation no longer exists. Start a new chat.'
   return apiError.message || 'The assistant is unavailable. Please try again.'
 }
 
 export function ChatPage() {
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(
-    null,
-  )
-  const [isWelcomeView, setIsWelcomeView] = useState(true)
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
   const [inputValue, setInputValue] = useState('')
-  const [isSidebarOpen, setIsSidebarOpen] = useState(getInitialSidebarState)
-  const [isDesktopViewport, setIsDesktopViewport] = useState(getIsDesktopViewport)
-  const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(
-    getInitialAgentPanelState,
-  )
-  const [isLargeViewport, setIsLargeViewport] = useState(getIsLargeViewport)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [isWelcomeView, setIsWelcomeView] = useState(true)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => storedBoolean(sidebarSessionKey, true))
+  const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(() => storedBoolean(agentPanelSessionKey, true))
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() => viewportMatches('(min-width: 768px)'))
+  const [isLargeViewport, setIsLargeViewport] = useState(() => viewportMatches('(min-width: 1280px)'))
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [isMobileAgentPanelOpen, setIsMobileAgentPanelOpen] = useState(false)
-  const [typingConversationIds, setTypingConversationIds] = useState<string[]>([])
-  const [waitingForFirstChunkIds, setWaitingForFirstChunkIds] = useState<string[]>(
-    [],
-  )
-
-  // Token Tracking & Depletion State
-  const {
-    tokensRemaining,
-    tokensUsed,
-    maxTokens,
-    consumeTokens,
-    isLimitReached,
-  } = useTokenTracker(10000)
-  const [isDepletingTokens, setIsDepletingTokens] = useState(false)
-
-  // PDF Upload & RAG State
-  const [uploadedPdfs, setUploadedPdfs] = useState<Record<string, RagUploadResponse>>({})
-  const [pendingPdfChat, setPendingPdfChat] = useState<PendingPdfChat | null>(null)
+  const [streamingConversationId, setStreamingConversationId] = useState<string | null>(null)
+  const [waitingForFirstChunk, setWaitingForFirstChunk] = useState(false)
+  const [lastAgent, setLastAgent] = useState<Agent | null>(null)
+  const [uploadedPdfs, setUploadedPdfs] = useState(loadUploadedDocuments)
   const [isUploadingPdf, setIsUploadingPdf] = useState(false)
   const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
   const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
@@ -137,16 +96,7 @@ export function ChatPage() {
   const inputRef = useRef<ChatInputHandle>(null)
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
-  const {
-    agents,
-    activeAgent,
-    activities,
-    phase: routingPhase,
-    startRouting,
-    markAgentActive,
-    markResponseComplete,
-    resetRouting,
-  } = useMockAgentRouting()
+  const streamControllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
@@ -157,76 +107,55 @@ export function ChatPage() {
   }, [isAgentPanelOpen])
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(min-width: 768px)')
-    const handleChange = (event: MediaQueryListEvent) => {
+    localStorage.setItem(uploadedDocumentsKey, JSON.stringify(uploadedPdfs))
+  }, [uploadedPdfs])
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const large = window.matchMedia('(min-width: 1280px)')
+    const updateDesktop = (event: MediaQueryListEvent) => {
       setIsDesktopViewport(event.matches)
       setIsMobileSidebarOpen(false)
     }
-
-    mediaQuery.addEventListener('change', handleChange)
-    return () => mediaQuery.removeEventListener('change', handleChange)
-  }, [])
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(min-width: 1024px)')
-    const handleChange = (event: MediaQueryListEvent) => {
+    const updateLarge = (event: MediaQueryListEvent) => {
       setIsLargeViewport(event.matches)
       setIsMobileAgentPanelOpen(false)
     }
-
-    mediaQuery.addEventListener('change', handleChange)
-    return () => mediaQuery.removeEventListener('change', handleChange)
+    desktop.addEventListener('change', updateDesktop)
+    large.addEventListener('change', updateLarge)
+    return () => {
+      desktop.removeEventListener('change', updateDesktop)
+      large.removeEventListener('change', updateLarge)
+    }
   }, [])
 
   useEffect(() => {
     let cancelled = false
-
-    const loadHistory = async () => {
+    const load = async () => {
       try {
         const history = await getHistory()
-        const nextConversations =
-          history.length > 0 ? history : [await createConversation()]
+        const next = history.length
+          ? history.map(normalizeConversation)
+          : [normalizeConversation(await createConversation())]
         if (!cancelled) {
-          setConversations(nextConversations)
-          setActiveConversationId(nextConversations[0].id)
+          setConversations(next)
+          setActiveConversationId(next[0].id)
+          setIsWelcomeView(next[0].messages.length === 0)
+          setLoadError(null)
         }
-      } catch {
-        if (!cancelled) {
-          const fallback = createLocalConversation()
-          setConversations([fallback])
-          setActiveConversationId(fallback.id)
-        }
+      } catch (error) {
+        if (!cancelled) setLoadError(errorMessage(error))
       }
     }
-
-    void loadHistory()
+    void load()
     return () => {
       cancelled = true
+      streamControllerRef.current?.abort()
     }
   }, [])
 
   const activeConversation =
-    conversations.find((conversation) => conversation.id === activeConversationId) ??
-    conversations[0]
-
-  const historyEntries = useMemo<ChatHistoryEntry[]>(
-    () =>
-      conversations.map(({ id, title, group, messages }) => ({
-        id,
-        title,
-        group,
-        timestamp: messages.at(-1)?.timestamp,
-      })),
-    [conversations],
-  )
-
-  const isActiveConversationTyping = activeConversation
-    ? typingConversationIds.includes(activeConversation.id)
-    : false
-  const isWaitingForFirstChunk = activeConversation
-    ? waitingForFirstChunkIds.includes(activeConversation.id)
-    : false
-  const isStreaming = typingConversationIds.length > 0
+    conversations.find(({ id }) => id === activeConversationId) ?? conversations[0]
 
   const updateConversation = (
     conversationId: string,
@@ -239,336 +168,210 @@ export function ChatPage() {
     )
   }
 
+  const historyEntries = useMemo<ChatHistoryEntry[]>(
+    () => conversations.map(({ id, title, group, messages }) => ({
+      id,
+      title,
+      group,
+      timestamp: messages.at(-1)?.timestamp,
+    })),
+    [conversations],
+  )
+
   const handleUploadPdf = async (file: File) => {
+    if (isUploadingPdf || streamingConversationId) return
     setIsUploadingPdf(true)
     setPdfUploadProgress(0)
     setPdfUploadError(null)
-
-    // Deduct tokens for file ingestion
-    consumeTokens(50)
-
     try {
-      const pdfConversation = await createConversation(
-        file.name.endsWith('.pdf') ? file.name : `${file.name}.pdf`,
-      )
-      const response = await uploadRagFile(
-        file,
-        pdfConversation.id,
-        (progress) => setPdfUploadProgress(progress),
-      )
-
-      // The document is indexed, but Ethan stays inactive until Start Chat.
-      setPendingPdfChat({
-        conversation: {
-          ...pdfConversation,
-          title: response.file_name,
-          group: 'Today',
-          messages: [],
-          specialist: ethanRagAgent,
-        },
-        upload: response,
-      })
-    } catch (error: unknown) {
-      setPdfUploadError(friendlyError(error))
+      const created = normalizeConversation(await createConversation(file.name))
+      const upload = await uploadRagFile(file, created.id, setPdfUploadProgress)
+      const sessionId = upload.session_id || created.id
+      let conversation = { ...created, id: sessionId, title: upload.file_name }
+      if (sessionId !== created.id) {
+        conversation = normalizeConversation(await getConversation(sessionId))
+      }
+      setConversations((current) => [
+        conversation,
+        ...current.filter(({ id }) => id !== created.id && id !== sessionId),
+      ])
+      setUploadedPdfs((current) => ({ ...current, [sessionId]: upload }))
+      setActiveConversationId(sessionId)
+      setIsWelcomeView(false)
+      setInputValue('')
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch (error) {
+      setPdfUploadError(errorMessage(error, 'pdf'))
     } finally {
       setIsUploadingPdf(false)
     }
   }
 
-  const handleStartPdfChat = () => {
-    if (!pendingPdfChat) return
-
-    resetRouting()
-    setConversations((current) => [
-      pendingPdfChat.conversation,
-      ...current.filter(
-        (conversation) => conversation.id !== pendingPdfChat.conversation.id,
-      ),
-    ])
-    setActiveConversationId(pendingPdfChat.conversation.id)
-    setUploadedPdfs((current) => ({
-      ...current,
-      [pendingPdfChat.conversation.id]: pendingPdfChat.upload,
-    }))
-    setPendingPdfChat(null)
-    setIsWelcomeView(false)
-    setInputValue('')
-    requestAnimationFrame(() => inputRef.current?.focus())
-  }
-
-  const handleRemovePdf = () => {
-    if (pendingPdfChat) {
-      setPendingPdfChat(null)
-      setPdfUploadError(null)
-      return
-    }
-
-    if (!activeConversation) return
-    setUploadedPdfs((current) => {
-      const next = { ...current }
-      delete next[activeConversation.id]
-      return next
-    })
-    setPdfUploadError(null)
-  }
-
-  const requestEthanRag = async (
-    conversationId: string,
-    prompt: string,
-    messageToReplaceId?: string,
-  ) => {
-    const assistantMessageId = messageToReplaceId ?? createId('assistant')
-    const streamedMessage: Message = {
-      id: assistantMessageId,
-      role: 'assistant',
-      content: '',
-      timestamp: new Date().toISOString(),
-      agent: ethanRagAgent,
-      streaming: true,
-    }
-
-    startRouting(prompt)
-    markAgentActive(ethanRagAgent)
-    setTypingConversationIds((current) => [...current, conversationId])
-    setWaitingForFirstChunkIds((current) => [...current, conversationId])
-    setIsDepletingTokens(true)
-
-    // Consume initial prompt tokens
-    consumeTokens(Math.max(2, Math.ceil(prompt.length / 4)))
-
-    updateConversation(conversationId, (conversation) => ({
-      ...conversation,
-      messages: messageToReplaceId
-        ? conversation.messages.map((message) =>
-            message.id === messageToReplaceId ? streamedMessage : message,
-          )
-        : [...conversation.messages, streamedMessage],
-    }))
-
+  const syncConversation = async (conversationId: string) => {
     try {
-      const ragResponse = await askRagFile(prompt, conversationId)
-
-      // Deplete tokens live based on response length
-      const answerTokens = Math.max(10, Math.ceil(ragResponse.answer.length / 4))
-      consumeTokens(answerTokens)
-
-      updateConversation(conversationId, (conversation) => ({
-        ...conversation,
-        specialist: ragResponse.agent || ethanRagAgent,
-        messages: conversation.messages.map((message) =>
-          message.id === assistantMessageId
-            ? {
-                ...message,
-                content: ragResponse.answer,
-                agent: ragResponse.agent || ethanRagAgent,
-                streaming: false,
-              }
-            : message,
-        ),
-      }))
-      markResponseComplete(ragResponse.agent || ethanRagAgent)
-    } catch (error: unknown) {
-      const errorMessage = `${friendlyError(error)}\n\nUse the retry button below to try again.`
-      updateConversation(conversationId, (conversation) => ({
-        ...conversation,
-        messages: conversation.messages.map((message) =>
-          message.id === assistantMessageId
-            ? {
-                ...message,
-                content: message.content
-                  ? `${message.content}\n\n${errorMessage}`
-                  : errorMessage,
-                agent: ethanRagAgent,
-                streaming: false,
-              }
-            : message,
-        ),
-      }))
-      markResponseComplete(null)
-    } finally {
-      setIsDepletingTokens(false)
-      setTypingConversationIds((current) =>
-        current.filter((id) => id !== conversationId),
+      const serverConversation = normalizeConversation(await getConversation(conversationId))
+      updateConversation(conversationId, (localConversation) =>
+        serverConversation.messages.length >= localConversation.messages.length
+          ? serverConversation
+          : localConversation,
       )
-      setWaitingForFirstChunkIds((current) =>
-        current.filter((id) => id !== conversationId),
-      )
+    } catch {
+      // The streamed local response remains visible if synchronization is delayed.
     }
   }
 
   const requestAssistant = async (
     conversationId: string,
     prompt: string,
-    selectedAgent: Agent,
     messageToReplaceId?: string,
   ) => {
-    const agentContext = createAgentRequestContext(selectedAgent, 'default')
     const assistantMessageId = messageToReplaceId ?? createId('assistant')
-    const streamedMessage: Message = {
+    const assistantMessage: Message = {
       id: assistantMessageId,
       role: 'assistant',
       content: '',
       timestamp: new Date().toISOString(),
       agent: null,
       streaming: true,
+      error: false,
     }
-
-    startRouting(prompt)
-    markAgentActive(selectedAgent)
-    setTypingConversationIds((current) => [...current, conversationId])
-    setWaitingForFirstChunkIds((current) => [...current, conversationId])
-    setIsDepletingTokens(true)
-
-    // Consume prompt tokens
-    consumeTokens(Math.max(2, Math.ceil(prompt.length / 4)))
-
+    const controller = new AbortController()
+    streamControllerRef.current = controller
+    setStreamingConversationId(conversationId)
+    setWaitingForFirstChunk(true)
+    setLastAgent(null)
     updateConversation(conversationId, (conversation) => ({
       ...conversation,
       messages: messageToReplaceId
-        ? conversation.messages.map((message) =>
-            message.id === messageToReplaceId ? streamedMessage : message,
-          )
-        : [...conversation.messages, streamedMessage],
+        ? conversation.messages.map((message) => message.id === messageToReplaceId ? assistantMessage : message)
+        : [...conversation.messages, assistantMessage],
     }))
 
     try {
-      await streamMessage(prompt, conversationId, agentContext, {
-        // The frontend selected this specialist before the API request. Ignore
-        // a mismatched stream label so Ethan cannot reappear in a default chat.
-        onAgent: (reportedAgent) => {
-          if (reportedAgent.id === selectedAgent.id) markAgentActive(reportedAgent)
+      const agent = await streamMessage(
+        prompt,
+        conversationId,
+        {
+          onChunk: (chunk) => {
+            flushSync(() => {
+              setWaitingForFirstChunk(false)
+              updateConversation(conversationId, (conversation) => ({
+                ...conversation,
+                messages: conversation.messages.map((message) =>
+                  message.id === assistantMessageId
+                    ? { ...message, content: `${message.content}${chunk}` }
+                    : message,
+                ),
+              }))
+            })
+          },
+          onAgent: setLastAgent,
         },
-        onChunk: (chunk) => {
-          // Real-time token depletion on each streaming chunk
-          const chunkTokens = Math.max(1, Math.ceil(chunk.length / 4))
-          consumeTokens(chunkTokens)
-
-          flushSync(() => {
-            setWaitingForFirstChunkIds((current) =>
-              current.filter((id) => id !== conversationId),
-            )
-            updateConversation(conversationId, (conversation) => ({
-              ...conversation,
-              messages: conversation.messages.map((message) =>
-                message.id === assistantMessageId
-                  ? { ...message, content: `${message.content}${chunk}` }
-                  : message,
-              ),
-            }))
-          })
-        },
-      })
-
+        controller.signal,
+      )
+      setLastAgent(agent)
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        specialist: selectedAgent,
+        specialist: agent,
         messages: conversation.messages.map((message) =>
           message.id === assistantMessageId
-            ? { ...message, agent: selectedAgent, streaming: false }
+            ? { ...message, agent, streaming: false, error: false }
             : message,
         ),
       }))
-    } catch (error: unknown) {
-      const errorMessage = `${friendlyError(error)}\n\nUse the retry button below to try again.`
+    } catch (error) {
+      const apiError = error as APIError
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
-        messages: conversation.messages.map((message) =>
-          message.id === assistantMessageId
-            ? {
-                ...message,
-                content: message.content
-                  ? `${message.content}\n\n${errorMessage}`
-                  : errorMessage,
-                agent: selectedAgent,
-                streaming: false,
-              }
-            : message,
-        ),
+        messages: conversation.messages
+          .map((message) => {
+            if (message.id !== assistantMessageId) return message
+            if (apiError.aborted) return { ...message, streaming: false }
+            const detail = errorMessage(error)
+            return {
+              ...message,
+              content: message.content ? `${message.content}\n\n${detail}` : detail,
+              streaming: false,
+              error: true,
+            }
+          })
+          .filter((message) => !(apiError.aborted && message.id === assistantMessageId && !message.content)),
       }))
     } finally {
-      setIsDepletingTokens(false)
-      markResponseComplete(selectedAgent)
-      setTypingConversationIds((current) =>
-        current.filter((id) => id !== conversationId),
-      )
-      setWaitingForFirstChunkIds((current) =>
-        current.filter((id) => id !== conversationId),
-      )
+      streamControllerRef.current = null
+      setStreamingConversationId(null)
+      setWaitingForFirstChunk(false)
+      await syncConversation(conversationId)
+      requestAnimationFrame(() => inputRef.current?.focus())
     }
   }
 
   const handleSendMessage = (message: string) => {
-    if (!activeConversation || isStreaming || isLimitReached) return
-
+    if (!activeConversation || streamingConversationId) return
     setIsWelcomeView(false)
-
     const userMessage: Message = {
       id: createId('user'),
       role: 'user',
       content: message,
       timestamp: new Date().toISOString(),
     }
-
     updateConversation(activeConversation.id, (conversation) => ({
       ...conversation,
-      title:
-        conversation.messages.length === 0
-          ? createConversationTitle(message)
-          : conversation.title,
+      title: conversation.messages.length ? conversation.title : createConversationTitle(message),
       messages: [...conversation.messages, userMessage],
     }))
     setInputValue('')
-
-    const activePdf = uploadedPdfs[activeConversation.id]
-    if (activePdf) {
-      void requestEthanRag(activeConversation.id, message)
-    } else {
-      void requestAssistant(
-        activeConversation.id,
-        message,
-        selectDefaultSpecialist(message),
-      )
-    }
+    void requestAssistant(activeConversation.id, message)
   }
 
+  const handleRetry = (messageId: string) => {
+    if (!activeConversation || streamingConversationId) return
+    const index = activeConversation.messages.findIndex(({ id }) => id === messageId)
+    const prompt = activeConversation.messages.slice(0, index).reverse().find(({ role }) => role === 'user')
+    if (prompt) void requestAssistant(activeConversation.id, prompt.content, messageId)
+  }
+
+  const handleStop = () => streamControllerRef.current?.abort()
+
   const handleNewChat = async () => {
-    resetRouting()
-    setPendingPdfChat(null)
-    setIsWelcomeView(true)
+    handleStop()
     setInputValue('')
+    setPdfUploadError(null)
     try {
-      const newConversation = await createConversation()
-      setConversations((current) => [newConversation, ...current])
-      setActiveConversationId(newConversation.id)
-    } catch {
-      const newConversation = createLocalConversation()
-      setConversations((current) => [newConversation, ...current])
-      setActiveConversationId(newConversation.id)
+      const conversation = normalizeConversation(await createConversation())
+      setConversations((current) => [conversation, ...current])
+      setActiveConversationId(conversation.id)
+      setLastAgent(null)
+      setIsWelcomeView(true)
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch (error) {
+      setLoadError(errorMessage(error))
     }
-    requestAnimationFrame(() => inputRef.current?.focus())
   }
 
   const handleDeleteChat = async (chatId: string) => {
     try {
       await deleteConversation(chatId)
-      let remaining = conversations.filter((conversation) => conversation.id !== chatId)
-      if (remaining.length === 0) remaining = [await createConversation()]
+      setUploadedPdfs((current) => {
+        const next = { ...current }
+        delete next[chatId]
+        return next
+      })
+      let remaining = conversations.filter(({ id }) => id !== chatId)
+      if (!remaining.length) remaining = [normalizeConversation(await createConversation())]
       setConversations(remaining)
       if (chatId === activeConversationId) setActiveConversationId(remaining[0].id)
     } catch {
-      // Preserve the chat when the server could not delete it.
+      // Preserve the row when the server could not delete the conversation.
     }
   }
 
   const handleRenameChat = async (chatId: string, title: string) => {
     try {
-      const renamed = await renameConversation(chatId, title)
+      const renamed = normalizeConversation(await renameConversation(chatId, title))
       updateConversation(chatId, (current) => ({
         ...renamed,
-        messages:
-          current.messages.length > renamed.messages.length
-            ? current.messages
-            : renamed.messages,
+        messages: current.messages.length > renamed.messages.length ? current.messages : renamed.messages,
       }))
     } catch {
       // Preserve the server-backed title when rename fails.
@@ -577,171 +380,120 @@ export function ChatPage() {
 
   const handleChatSelect = async (chatId: string) => {
     setActiveConversationId(chatId)
-    setIsWelcomeView(false)
     setInputValue('')
-    try {
-      const conversation = await getConversation(chatId)
-      updateConversation(chatId, (current) =>
-        current.messages.length > conversation.messages.length
-          ? current
-          : conversation,
-      )
-    } catch {
-      // The already-loaded summary remains available.
-    }
+    setLastAgent(null)
+    setIsWelcomeView(false)
+    await syncConversation(chatId)
   }
 
-  const handleRegenerate = (messageId: string) => {
-    if (!activeConversation || isStreaming || isLimitReached) return
-    const messageIndex = activeConversation.messages.findIndex(
-      (message) => message.id === messageId,
+  if (!activeConversation) {
+    return (
+      <main className="flex h-dvh items-center justify-center p-6" style={{ background: 'var(--bg-base)' }}>
+        <div className="max-w-md text-center">
+          <h1 className="font-heading text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>Chat is unavailable</h1>
+          <p className="mt-2 text-sm" style={{ color: 'var(--text-secondary)' }}>{loadError ?? 'Loading conversations…'}</p>
+          {loadError ? <button className="mt-4 min-h-11 rounded-lg px-4 text-sm font-semibold" onClick={() => window.location.reload()} style={{ background: 'var(--accent-main)', color: 'var(--bg-base)' }} type="button">Retry</button> : null}
+        </div>
+      </main>
     )
-    const previousUserMessage = activeConversation.messages
-      .slice(0, messageIndex)
-      .reverse()
-      .find((message) => message.role === 'user')
-    if (previousUserMessage) {
-      const activePdf = uploadedPdfs[activeConversation.id]
-      if (activePdf) {
-        void requestEthanRag(
-          activeConversation.id,
-          previousUserMessage.content,
-          messageId,
-        )
-      } else {
-        void requestAssistant(
-          activeConversation.id,
-          previousUserMessage.content,
-          selectDefaultSpecialist(previousUserMessage.content),
-          messageId,
-        )
-      }
-    }
   }
 
-  if (!activeConversation) return null
-
-  const isPdfSession = Boolean(uploadedPdfs[activeConversation.id])
-  const visibleAgentIds = isPdfSession ? ['web-mentor'] : defaultSpecialistIds
-
-  const displayedSpecialist = isPdfSession
-    ? activeAgent?.id === ethanRagAgent.id
-      ? activeAgent
-      : ethanRagAgent
-    : activeAgent && defaultSpecialistIds.includes(activeAgent.id)
-      ? activeAgent
-      : activeConversation.specialist.id === 'web-mentor'
-        ? selectDefaultSpecialist('')
-        : activeConversation.specialist
-  const headerStatus =
-    routingPhase === 'idle'
-      ? isActiveConversationTyping
-        ? 'connecting'
-        : 'online'
-      : routingPhase
+  const isActiveStreaming = streamingConversationId === activeConversation.id
+  const displayedSpecialist = lastAgent ?? activeConversation.specialist ?? getDefaultSpecialist()
+  const liveAgents = specialistDefinitions
+    .filter(({ id }) => id === displayedSpecialist.id)
+    .map((agent) => ({
+      ...agent,
+      status: isActiveStreaming ? ('responding' as const) : ('completed' as const),
+    }))
 
   return (
     <ChatLayout
       agentPanel={
         <AgentPanel
-          activeAgentId={activeAgent?.id ?? null}
-          activities={activities}
-          agents={agents}
+          activeAgentId={displayedSpecialist.id}
+          activities={[]}
+          agents={liveAgents}
           isEthanUploading={isUploadingPdf}
           onClose={() => setIsMobileAgentPanelOpen(false)}
-          phase={routingPhase}
-          visibleAgentIds={visibleAgentIds}
+          phase={isActiveStreaming ? 'responding' : 'completed'}
+          visibleAgentIds={[displayedSpecialist.id]}
         />
       }
       composer={
         <ChatInput
-          disabled={isStreaming || isLimitReached}
+          disabled={Boolean(streamingConversationId) || isUploadingPdf}
+          error={pdfUploadError}
+          isStreaming={isActiveStreaming}
+          isUploadingPdf={isUploadingPdf}
           key={activeConversation.id}
           onChange={setInputValue}
+          onClearError={() => setPdfUploadError(null)}
           onSend={handleSendMessage}
+          onStop={handleStop}
+          onUploadPdf={(file) => void handleUploadPdf(file)}
+          pdfUploadProgress={pdfUploadProgress}
           ref={inputRef}
+          uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
           value={inputValue}
         />
       }
       header={
         <ChatHeader
-          agentPanelControls={
-            isLargeViewport
-              ? 'live-ai-specialists'
-              : 'mobile-live-ai-specialists'
-          }
+          agentPanelControls={isLargeViewport ? 'live-ai-specialists' : 'mobile-live-ai-specialists'}
           agentPanelToggleRef={agentPanelToggleRef}
-          isAgentPanelOpen={
-            isLargeViewport ? isAgentPanelOpen : isMobileAgentPanelOpen
-          }
-          isSidebarOpen={
-            isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen
-          }
+          isAgentPanelOpen={isLargeViewport ? isAgentPanelOpen : isMobileAgentPanelOpen}
+          isSidebarOpen={isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen}
           onToggleAgentPanel={() => {
-            if (isLargeViewport) {
-              setIsAgentPanelOpen((current) => !current)
-            } else {
+            if (isLargeViewport) setIsAgentPanelOpen((current) => !current)
+            else {
               setIsMobileSidebarOpen(false)
               setIsMobileAgentPanelOpen((current) => !current)
             }
           }}
           onToggleSidebar={() => {
-            if (isDesktopViewport) {
-              setIsSidebarOpen((current) => !current)
-            } else {
+            if (isDesktopViewport) setIsSidebarOpen((current) => !current)
+            else {
               setIsMobileAgentPanelOpen(false)
               setIsMobileSidebarOpen((current) => !current)
             }
           }}
           sidebarToggleRef={sidebarToggleRef}
           specialist={displayedSpecialist}
-          status={headerStatus}
+          status={isActiveStreaming ? (waitingForFirstChunk ? 'connecting' : 'responding') : 'online'}
         />
       }
-      isMobileAgentPanelOpen={isMobileAgentPanelOpen}
       isAgentPanelOpen={isAgentPanelOpen}
+      isMobileAgentPanelOpen={isMobileAgentPanelOpen}
       isMobileSidebarOpen={isMobileSidebarOpen}
       isSidebarOpen={isSidebarOpen}
-      onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
       onAgentPanelClose={() => setIsAgentPanelOpen(false)}
+      onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
       onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
       onSidebarClose={() => setIsSidebarOpen(false)}
-      sidebarToggleRef={sidebarToggleRef}
-      agentPanelToggleRef={agentPanelToggleRef}
       sidebar={
         <Sidebar
           activeChatId={activeConversation.id}
           chats={historyEntries}
-          isDepletingTokens={isDepletingTokens}
-          isUploadingPdf={isUploadingPdf}
-          maxTokens={maxTokens}
           onChatDelete={(id) => void handleDeleteChat(id)}
           onChatRename={(id, title) => void handleRenameChat(id, title)}
           onChatSelect={(id) => void handleChatSelect(id)}
-          onClearPdfError={() => setPdfUploadError(null)}
           onClose={() => setIsMobileSidebarOpen(false)}
           onNewChat={() => void handleNewChat()}
-          onRemovePdf={handleRemovePdf}
-          onStartPdfChat={pendingPdfChat ? handleStartPdfChat : undefined}
-          onUploadPdf={(file) => void handleUploadPdf(file)}
-          pdfUploadError={pdfUploadError}
-          pdfUploadProgress={pdfUploadProgress}
-          tokensRemaining={tokensRemaining}
-          tokensUsed={tokensUsed}
-          uploadedPdf={pendingPdfChat?.upload ?? uploadedPdfs[activeConversation.id] ?? null}
-          isPdfChatActive={Boolean(uploadedPdfs[activeConversation.id])}
         />
       }
+      sidebarToggleRef={sidebarToggleRef}
+      agentPanelToggleRef={agentPanelToggleRef}
     >
       <MessageList
         conversationId={activeConversation.id}
-        isTyping={isWaitingForFirstChunk}
+        isTyping={isActiveStreaming && waitingForFirstChunk}
         isWelcomeView={isWelcomeView}
         messages={activeConversation.messages}
-        onRegenerate={handleRegenerate}
-        onSuggestedQuestion={(question) => handleSendMessage(question)}
-        specialist={activeConversation.specialist}
-        specialistName={activeConversation.specialist.name}
+        onRegenerate={handleRetry}
+        onSuggestedQuestion={handleSendMessage}
+        specialist={displayedSpecialist}
+        specialistName={displayedSpecialist.name}
         uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
       />
     </ChatLayout>

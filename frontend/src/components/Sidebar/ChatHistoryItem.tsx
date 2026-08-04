@@ -1,5 +1,5 @@
-import { Check, Pencil, Pin, Star, Trash2, X } from 'lucide-react'
-import type { KeyboardEvent } from 'react'
+import { Check, MoreHorizontal, Pencil, Pin, Star, Trash2, X } from 'lucide-react'
+import { useState, type FocusEvent, type KeyboardEvent } from 'react'
 import type { ChatHistoryEntry } from './sidebar.types'
 
 interface ChatHistoryItemProps {
@@ -53,9 +53,14 @@ export function ChatHistoryItem({
   onFavoriteToggle,
   onPinToggle,
 }: ChatHistoryItemProps) {
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
   const handleRenameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') onRenameSave()
     if (event.key === 'Escape') onRenameCancel()
+  }
+
+  const handleMenuBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setIsMenuOpen(false)
   }
 
   if (isRenaming) {
@@ -114,7 +119,7 @@ export function ChatHistoryItem({
 
   return (
     <div
-      className="group relative flex items-center rounded-xl transition-all duration-200"
+      className="group relative flex min-h-11 items-center rounded-lg transition-all duration-200"
       style={{
         background: isActive ? 'var(--accent-bg)' : undefined,
         borderLeft: isActive
@@ -145,88 +150,29 @@ export function ChatHistoryItem({
         }}
       >
         <span className="block truncate text-sm">{chat.title}</span>
-        <span
-          className="mt-0.5 block text-[10px]"
-          style={{ color: 'var(--text-muted)', opacity: 0.7 }}
-        >
-          {formatChatDate(chat.timestamp)}
-        </span>
+        <span className="sr-only">{formatChatDate(chat.timestamp)}</span>
       </button>
 
-      {/* Action buttons */}
-      <div className="flex shrink-0 items-center pr-1 opacity-100 transition-opacity duration-150 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+      <div className="relative shrink-0 pr-1" onBlur={handleMenuBlur}>
         <button
-          aria-label={isPinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
-          aria-pressed={isPinned}
-          className="rounded-md p-1 transition-colors"
-          onClick={onPinToggle}
-          style={{ color: isPinned ? 'var(--accent-main)' : 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.color = isPinned
-              ? 'var(--accent-main)'
-              : 'var(--text-muted)'
-          }}
-          type="button"
-        >
-          <Pin aria-hidden="true" className="size-3" fill={isPinned ? 'currentColor' : 'none'} />
-        </button>
-        <button
-          aria-label={
-            isFavorite
-              ? `Remove ${chat.title} from favorites`
-              : `Add ${chat.title} to favorites`
-          }
-          aria-pressed={isFavorite}
-          className="rounded-md p-1 transition-colors"
-          onClick={onFavoriteToggle}
-          style={{ color: isFavorite ? 'var(--accent-main)' : 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.color = isFavorite
-              ? 'var(--accent-main)'
-              : 'var(--text-muted)'
-          }}
-          type="button"
-        >
-          <Star aria-hidden="true" className="size-3" fill={isFavorite ? 'currentColor' : 'none'} />
-        </button>
-        <button
-          aria-label={`Rename ${chat.title}`}
-          className="rounded-lg p-1.5 transition-colors"
-          onClick={onRenameStart}
+          aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
+          aria-label={`Conversation actions for ${chat.title}`}
+          className="flex size-10 items-center justify-center rounded-lg opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+          onClick={() => setIsMenuOpen((current) => !current)}
           style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--accent-main)'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
-          }}
           type="button"
         >
-          <Pencil aria-hidden="true" className="size-3.5" />
+          <MoreHorizontal aria-hidden="true" className="size-4" />
         </button>
-        <button
-          aria-label={`Delete ${chat.title}`}
-          className="rounded-lg p-1.5 transition-colors"
-          onClick={onDelete}
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = 'rgba(239,68,68,0.08)'
-            ;(e.currentTarget as HTMLElement).style.color = '#ef4444'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = ''
-            ;(e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'
-          }}
-          type="button"
-        >
-          <Trash2 aria-hidden="true" className="size-3.5" />
-        </button>
+        {isMenuOpen ? (
+          <div className="absolute right-1 top-10 z-20 min-w-40 rounded-lg p-1 shadow-xl" role="menu" style={{ background: 'var(--bg-container-high)', color: 'var(--text-secondary)' }}>
+            <button className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm" onClick={() => { onPinToggle(); setIsMenuOpen(false) }} role="menuitem" type="button"><Pin aria-hidden="true" className="size-4" />{isPinned ? 'Unpin' : 'Pin'}</button>
+            <button className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm" onClick={() => { onFavoriteToggle(); setIsMenuOpen(false) }} role="menuitem" type="button"><Star aria-hidden="true" className="size-4" />{isFavorite ? 'Unfavorite' : 'Favorite'}</button>
+            <button className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm" onClick={() => { onRenameStart(); setIsMenuOpen(false) }} role="menuitem" type="button"><Pencil aria-hidden="true" className="size-4" />Rename</button>
+            <button className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm" onClick={() => { onDelete(); setIsMenuOpen(false) }} role="menuitem" style={{ color: 'var(--color-danger)' }} type="button"><Trash2 aria-hidden="true" className="size-4" />Delete</button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

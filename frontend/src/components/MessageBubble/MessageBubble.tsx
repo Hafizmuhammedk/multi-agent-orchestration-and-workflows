@@ -10,6 +10,13 @@ import type { UploadedAttachment } from '../../types/chat'
 
 export type MessageRole = 'user' | 'assistant'
 
+function formatMessageTime(timestamp?: string) {
+  if (!timestamp) return null
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
 export interface MessageBubbleProps {
   attachments?: UploadedAttachment[]
   content: string
@@ -67,6 +74,7 @@ export function MessageBubble({
   onRegenerate,
 }: MessageBubbleProps) {
   const [isVisible, setIsVisible] = useState(false)
+  const displayTime = formatMessageTime(timestamp)
 
   useEffect(() => {
     // Trigger entrance animation after mount
@@ -110,7 +118,7 @@ export function MessageBubble({
         }}
       >
         <div
-          className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-3 shadow-sm sm:max-w-[75%]"
+        className="max-w-[82%] rounded-lg px-3 py-2.5 sm:max-w-[68%]"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-subtle)',
@@ -120,12 +128,12 @@ export function MessageBubble({
           {attachmentList}
           {content ? <MarkdownContent content={content} /> : null}
         </div>
-        {timestamp ? (
+        {displayTime ? (
           <time
-            className="mr-1 mt-1.5 text-[10px] uppercase tracking-wider"
+          className="mr-1 mt-1 text-[10px]"
             style={{ color: 'var(--text-muted)', opacity: 0.6 }}
           >
-            {timestamp}
+            {displayTime}
           </time>
         ) : null}
       </article>
@@ -143,7 +151,7 @@ export function MessageBubble({
       }}
     >
       {/* AI label */}
-      <div className="mb-2 flex items-center gap-1.5 px-1">
+      <div className="mb-1.5 flex items-center gap-1.5 px-1">
         <div
           className="flex size-5 items-center justify-center rounded-md"
           style={{
@@ -155,16 +163,17 @@ export function MessageBubble({
           <AIBrainIcon size={12} style={{ color: 'var(--brand-icon)' }} />
         </div>
         <span
-          className="gradient-text-gold text-xs font-semibold uppercase tracking-[0.06em]"
+          className="text-xs font-semibold"
+          style={{ color: 'var(--text-secondary)' }}
         >
           {specialistName}
         </span>
-        {timestamp ? (
+        {displayTime ? (
           <time
             className="ml-1 text-[10px] font-normal normal-case tracking-normal"
             style={{ color: 'var(--text-muted)', opacity: 0.7 }}
           >
-            {timestamp}
+            {displayTime}
           </time>
         ) : null}
       </div>
@@ -172,11 +181,9 @@ export function MessageBubble({
       {/* Message bubble */}
       <div
         aria-live="polite"
-        className="w-full rounded-2xl rounded-tl-sm p-4 sm:max-w-[90%] sm:p-5"
+        className="group w-full rounded-lg px-3 py-2.5 sm:max-w-[760px] sm:px-4 sm:py-3"
         style={{
           background: 'var(--bg-container)',
-          border: '1px solid var(--border-default)',
-          boxShadow: isStreaming ? undefined : 'var(--shadow-card)',
           color: 'var(--text-primary)',
           transition: 'all 0.3s ease',
         }}
@@ -193,7 +200,7 @@ export function MessageBubble({
             role="status"
             style={{ color: 'var(--text-secondary)' }}
           >
-            <span>{specialistName} is thinking...</span>
+            <span className="sr-only">Waiting for response</span>
             <span aria-hidden="true" className="flex gap-1">
               <span
                 className="dot-1 size-1.5 rounded-full"

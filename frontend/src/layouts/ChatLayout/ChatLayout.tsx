@@ -144,7 +144,7 @@ export function ChatLayout({
     if (!isAgentPanelOpen) return
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && window.matchMedia('(min-width: 1024px)').matches) {
+      if (event.key === 'Escape' && window.matchMedia('(min-width: 1280px)').matches) {
         onAgentPanelClose?.()
         agentPanelToggleRef?.current?.focus()
       }
@@ -231,7 +231,7 @@ export function ChatLayout({
               aria-label="Live AI specialists"
               id="live-ai-specialists"
               inert={!isAgentPanelOpen}
-              className={`hidden h-full shrink-0 overflow-hidden border-l transition-[width,border-color] duration-300 lg:block ${
+              className={`hidden h-full shrink-0 overflow-hidden border-l transition-[width,border-color] duration-300 xl:block ${
                 isAgentPanelOpen
                   ? 'w-[316px]'
                   : 'w-0 border-transparent'
@@ -247,7 +247,7 @@ export function ChatLayout({
             {/* Mobile agent panel backdrop */}
             <button
               aria-label="Close specialists panel"
-              className={`fixed inset-0 z-40 transition-opacity duration-300 lg:hidden ${
+              className={`fixed inset-0 z-40 transition-opacity duration-300 xl:hidden ${
                 isMobileAgentPanelOpen
                   ? 'pointer-events-auto opacity-100'
                   : 'pointer-events-none opacity-0'
@@ -264,7 +264,7 @@ export function ChatLayout({
               id="mobile-live-ai-specialists"
               inert={!isMobileAgentPanelOpen}
               ref={mobileAgentPanelRef}
-              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(316px,90vw)] border-l shadow-2xl transition-[transform,visibility] duration-300 ease-out lg:hidden ${
+              className={`fixed inset-y-0 right-0 z-50 h-full w-[min(316px,90vw)] border-l shadow-2xl transition-[transform,visibility] duration-300 ease-out xl:hidden ${
                 isMobileAgentPanelOpen
                   ? 'visible translate-x-0'
                   : 'invisible translate-x-full'
