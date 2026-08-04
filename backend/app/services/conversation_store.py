@@ -12,9 +12,9 @@ from app.schemas.chat import Agent, Conversation, Message
 from app.services.redis_service import redis_service
 
 DEFAULT_AGENT = Agent(
-    id="web-mentor",
-    name="Ethan",
-    role="PDF RAG Agent",
+    id="course-advisor",
+    name="Alex",
+    role="Course Advisor",
 )
 try:
     CONVERSATION_CACHE_TTL_SECONDS = int(

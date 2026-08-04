@@ -45,7 +45,7 @@ logger = get_logger(__name__)
 load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-MODEL = os.getenv("model")
+MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 
 AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 DB = SqliteDb(db_file=str(AGENT_DB_PATH))
@@ -60,7 +60,7 @@ async def create_team(session_id: str = SESSION_ID) -> Team:
     """
     logger.info("Building agent team - mode=route, model=%s", MODEL)
     simon = create_simon_agent(session_id=session_id)
-    alex = create_alex_agent()
+    alex = create_alex_agent(session_id=session_id)
     mentor = create_mentor_agent(session_id=session_id)
 
     team = Team(
@@ -161,7 +161,11 @@ async def main():
                         if found:
                             selected_name = found
                 response_text = "".join(response_chunks)
-                response_text, _ = guard_financial_response(user_input, response_text)
+                if selected_name == "Simon":
+                    response_text, _ = guard_financial_response(
+                        user_input,
+                        response_text,
+                    )
 
                 print("\nAssistant: ", end="", flush=True)
                 for char in response_text:
