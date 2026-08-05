@@ -81,6 +81,31 @@ characters.
 Set `REDIS_ENABLED=false` or leave `REDIS_URL` empty to run with the existing
 SQLite-only behavior.
 
+### Langfuse observability
+
+Create a project in Langfuse, copy its API keys into `backend/.env`, and restart
+the backend:
+
+```bash
+LANGFUSE_ENABLED=true
+LANGFUSE_PUBLIC_KEY="pk-lf-..."
+LANGFUSE_SECRET_KEY="sk-lf-..."
+LANGFUSE_BASE_URL="https://cloud.langfuse.com"
+LANGFUSE_CAPTURE_CONTENT=false
+```
+
+Each `/chat` and `/chat/stream` request creates a `mentrex-chat` agent trace,
+grouped by the backend conversation ID. Alex and Simon model calls appear as
+nested generation observations. Ethan's LangChain generation is captured when
+content capture is enabled.
+
+Content capture is disabled by default: Langfuse receives message and response
+lengths, agent identity, model name, session ID, environment, and latency, but
+not prompts, model responses, or uploaded PDF context. Set
+`LANGFUSE_CAPTURE_CONTENT=true` only when exporting that content is permitted by
+your data policy. Leave the keys empty or set `LANGFUSE_ENABLED=false` to disable
+tracing. Queued observations are flushed during application shutdown.
+
 ### API authentication
 
 Local development remains backward-compatible when `API_AUTH_TOKEN` is empty.

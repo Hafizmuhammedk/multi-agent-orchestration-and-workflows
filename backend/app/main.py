@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app.core.logger import get_logger
+from app.core.observability import flush_langfuse
 from app.core.paths import rag_session_dir
 from app.schemas.chat import (
     Agent,
@@ -101,6 +102,7 @@ async def startup() -> None:
 @app.on_event("shutdown")
 async def shutdown() -> None:
     """Close shared backend resources."""
+    flush_langfuse()
     redis_service.close()
 
 

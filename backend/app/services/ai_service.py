@@ -14,6 +14,7 @@ from app.agents.alex import create_alex_agent
 from app.agents.ethan import create_mentor_agent
 from app.agents.simon import create_simon_agent
 from app.core.logger import get_logger
+from app.core.observability import observe_chat, observe_generation, trace_output
 from app.core.paths import AGENT_DB_PATH, rag_session_dir
 from app.schemas.chat import Agent
 from app.services.agent_router import route_agent
@@ -477,6 +478,29 @@ class AIService:
         session_id: str,
         context_fingerprint: str | None = None,
     ) -> tuple[str, Agent]:
+        """Trace and run one selected specialist."""
+        with observe_chat(
+            message=message,
+            session_id=session_id,
+            streaming=False,
+        ) as observation:
+            response, agent = await self._chat(
+                message,
+                session_id,
+                context_fingerprint,
+            )
+            observation.update(
+                output=trace_output(response),
+                metadata={"agent": agent.name, "streaming": False},
+            )
+            return response, agent
+
+    async def _chat(
+        self,
+        message: str,
+        session_id: str,
+        context_fingerprint: str | None = None,
+    ) -> tuple[str, Agent]:
         """Run one selected specialist and return its response and identity."""
         cached = self.get_cached_response(message, session_id, context_fingerprint)
         if cached:
@@ -549,19 +573,24 @@ class AIService:
 
         full_response = ""
 
-        async for event in specialist.arun(
-            message, stream=True, session_id=session_id
-        ):
-            if isinstance(event, RunContentEvent) and event.content:
-                full_response += event.content
+        with observe_generation(
+            message=message,
+            agent_name=selected_agent.name,
+        ) as generation:
+            async for event in specialist.arun(
+                message, stream=True, session_id=session_id
+            ):
+                if isinstance(event, RunContentEvent) and event.content:
+                    full_response += event.content
 
-        full_response = _dedupe_repeated_opening(full_response)
+            full_response = _dedupe_repeated_opening(full_response)
+            full_response = _guard_response_for_agent(
+                message,
+                full_response,
+                selected_agent,
+            )
+            generation.update(output=trace_output(full_response))
 
-        full_response = _guard_response_for_agent(
-            message,
-            full_response,
-            selected_agent,
-        )
         self.set_session_agent(session_id, selected_agent)
         logger.info(
             "chat() delivered %d chars from agent=%s",
@@ -583,6 +612,39 @@ class AIService:
         return full_response, selected_agent
 
     async def stream(
+        self,
+        message: str,
+        session_id: str,
+        context_fingerprint: str | None = None,
+    ) -> AsyncIterator[tuple[str, Agent | None]]:
+        """Trace and stream one selected specialist."""
+        response_chunks: list[str] = []
+        final_agent: Agent | None = None
+        with observe_chat(
+            message=message,
+            session_id=session_id,
+            streaming=True,
+        ) as observation:
+            async for chunk, agent in self._stream(
+                message,
+                session_id,
+                context_fingerprint,
+            ):
+                if chunk:
+                    response_chunks.append(chunk)
+                if agent is not None:
+                    final_agent = agent
+                yield chunk, agent
+            response = "".join(response_chunks)
+            observation.update(
+                output=trace_output(response),
+                metadata={
+                    "agent": final_agent.name if final_agent else "unknown",
+                    "streaming": True,
+                },
+            )
+
+    async def _stream(
         self,
         message: str,
         session_id: str,
@@ -683,25 +745,30 @@ class AIService:
         if selected_agent.name != "Simon":
             opening_buffer = ""
             opening_resolved = False
-            async for event in specialist.arun(
-                message, stream=True, session_id=session_id
-            ):
-                if isinstance(event, RunContentEvent) and event.content:
-                    if opening_resolved:
-                        full_response += event.content
-                        yield event.content, None
-                        continue
+            with observe_generation(
+                message=message,
+                agent_name=selected_agent.name,
+            ) as generation:
+                async for event in specialist.arun(
+                    message, stream=True, session_id=session_id
+                ):
+                    if isinstance(event, RunContentEvent) and event.content:
+                        if opening_resolved:
+                            full_response += event.content
+                            yield event.content, None
+                            continue
 
-                    opening_buffer += event.content
-                    opening, opening_resolved = _resolve_stream_opening(opening_buffer)
-                    if opening_resolved and opening:
-                        full_response += opening
-                        yield opening, None
+                        opening_buffer += event.content
+                        opening, opening_resolved = _resolve_stream_opening(opening_buffer)
+                        if opening_resolved and opening:
+                            full_response += opening
+                            yield opening, None
 
-            if not opening_resolved and opening_buffer:
-                opening, _ = _resolve_stream_opening(opening_buffer, final=True)
-                full_response += opening
-                yield opening, None
+                if not opening_resolved and opening_buffer:
+                    opening, _ = _resolve_stream_opening(opening_buffer, final=True)
+                    full_response += opening
+                    yield opening, None
+                generation.update(output=trace_output(full_response))
 
             self.set_session_agent(session_id, selected_agent)
             if full_response:
@@ -722,17 +789,22 @@ class AIService:
             yield "", selected_agent
             return
 
-        async for event in specialist.arun(
-            message, stream=True, session_id=session_id
-        ):
-            if isinstance(event, RunContentEvent) and event.content:
-                full_response += event.content
+        with observe_generation(
+            message=message,
+            agent_name=selected_agent.name,
+        ) as generation:
+            async for event in specialist.arun(
+                message, stream=True, session_id=session_id
+            ):
+                if isinstance(event, RunContentEvent) and event.content:
+                    full_response += event.content
+            full_response = _guard_response_for_agent(
+                message,
+                full_response,
+                selected_agent,
+            )
+            generation.update(output=trace_output(full_response))
 
-        full_response = _guard_response_for_agent(
-            message,
-            full_response,
-            selected_agent,
-        )
         self.set_session_agent(session_id, selected_agent)
 
         if full_response:

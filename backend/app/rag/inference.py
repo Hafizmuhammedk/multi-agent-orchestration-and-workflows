@@ -11,6 +11,8 @@ from langchain_groq import ChatGroq
 from langchain_pinecone import PineconeVectorStore
 from pinecone import Pinecone
 
+from app.core.observability import langchain_callbacks
+
 load_dotenv()
 
 DEFAULT_NAMESPACE = "default"
@@ -174,7 +176,14 @@ def ask_question(question: str, namespace: str | None = None, k: int = 5):
         context=_format_context(relevant_docs),
         question=question,
     )
-    response = get_llm().invoke(formatted_prompt)
+    callbacks = langchain_callbacks()
+    if callbacks:
+        response = get_llm().invoke(
+            formatted_prompt,
+            config={"callbacks": callbacks},
+        )
+    else:
+        response = get_llm().invoke(formatted_prompt)
     return sanitize_document_answer(response.content)
 
 
@@ -204,7 +213,13 @@ async def stream_question(
     )
     pending = ""
     emitted = False
-    async for event in get_llm().astream(formatted_prompt):
+    callbacks = langchain_callbacks()
+    stream = (
+        get_llm().astream(formatted_prompt, config={"callbacks": callbacks})
+        if callbacks
+        else get_llm().astream(formatted_prompt)
+    )
+    async for event in stream:
         content = event.content if isinstance(event.content, str) else str(event.content)
         if not content:
             continue
