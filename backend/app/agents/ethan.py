@@ -9,12 +9,11 @@ multi-agent system.
 import os
 
 from agno.agent import Agent
-from agno.db.sqlite import SqliteDb
 from agno.models.groq import Groq
 from dotenv import load_dotenv
 
+from app.core.database import get_agent_database
 from app.core.logger import get_logger
-from app.core.paths import AGENT_DB_PATH
 from app.prompts.ethan import SYSTEM
 
 logger = get_logger(__name__)
@@ -50,8 +49,7 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
         MODEL,
         session_id,
     )
-    AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = SqliteDb(db_file=str(AGENT_DB_PATH))
+    db = get_agent_database()
 
     mentor_agent = Agent(
         name="Ethan",

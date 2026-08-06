@@ -18,13 +18,13 @@ Dependencies:
 import os
 
 from agno.agent import Agent
-from agno.db.sqlite import SqliteDb
 from agno.models.groq import Groq
 from dotenv import load_dotenv
 
 from agno.tools.google.gmail import GmailTools
+from app.core.database import get_agent_database
 from app.core.logger import get_logger
-from app.core.paths import AGENT_DB_PATH, BACKEND_DIR
+from app.core.paths import BACKEND_DIR
 from app.prompts.simon import SYSTEM as SIMON_SYSTEM
 from app.tools.fees_tool import lookup_fee
 
@@ -91,8 +91,7 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
         MODEL,
         session_id,
     )
-    AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = SqliteDb(db_file=str(AGENT_DB_PATH))
+    db = get_agent_database()
 
     gmail_tools = GmailTools(
         credentials_path=str(BACKEND_DIR / "credentials.json"),

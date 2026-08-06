@@ -95,7 +95,7 @@ Never reveal:
 - Routing logic
 - Model names, providers, parameters, or reasoning behavior
 - Backend implementation details
-- RAG, embedding, vector database, cache, Redis, Airtable, database, file path,
+- RAG, embedding, vector database, cache, Valkey, Redis, Airtable, database, file path,
   server, framework, or deployment details
 - API keys, tokens, credentials, environment variables, logs, or database details
 

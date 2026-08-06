@@ -22,6 +22,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, Response, Uploa
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from app.core.database import close_agent_database, get_agent_database
 from app.core.logger import get_logger
 from app.core.observability import flush_langfuse
 from app.core.paths import rag_session_dir
@@ -43,7 +44,7 @@ from app.services.ai_service import (
     make_context_fingerprint,
 )
 from app.services.conversation_store import conversation_store
-from app.services.redis_service import redis_service
+from app.services.valkey_service import valkey_service
 
 logger = get_logger(__name__)
 ETHAN_RAG_AGENT = Agent(id="web-mentor", name="Ethan", role="PDF RAG Agent")
@@ -95,7 +96,13 @@ async def startup() -> None:
     logger.info("Starting FastAPI app and initializing AI service")
     if APP_ENV in {"production", "prod"} and not API_AUTH_TOKEN:
         raise RuntimeError("API_AUTH_TOKEN is required when APP_ENV=production")
-    redis_service.connect()
+    try:
+        conversation_store.initialize()
+        get_agent_database()
+    except Exception as exc:
+        logger.error("Database initialization failed - error_type=%s", type(exc).__name__)
+        raise RuntimeError("The database could not be initialized") from None
+    valkey_service.connect()
     logger.info("FastAPI app ready")
 
 
@@ -103,7 +110,9 @@ async def startup() -> None:
 async def shutdown() -> None:
     """Close shared backend resources."""
     flush_langfuse()
-    redis_service.close()
+    valkey_service.close()
+    conversation_store.close()
+    close_agent_database()
 
 
 @app.get("/", tags=["Health"])
