@@ -25,15 +25,14 @@ from dotenv import load_dotenv
 
 from agno.team import Team
 from agno.models.groq import Groq
-from agno.db.sqlite import SqliteDb
 from agno.run.team import RunContentEvent
 
 from app.agents.alex import create_alex_agent
 from app.agents.ethan import create_mentor_agent
 from app.agents.simon import create_simon_agent
+from app.core.database import get_agent_database
 from app.core.events import get_agent_from_event
 from app.core.logger import get_logger
-from app.core.paths import AGENT_DB_PATH
 from app.prompts.team import SYSTEM as TEAM_SYSTEM
 from app.tools.simon_fee_guard import (
     direct_airtable_fee_response,
@@ -47,8 +46,7 @@ load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 
-AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-DB = SqliteDb(db_file=str(AGENT_DB_PATH))
+DB = get_agent_database()
 SESSION_ID = "shared_chat_history"
 
 

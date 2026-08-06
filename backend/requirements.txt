@@ -1,5 +1,6 @@
 agno==2.8.5
 sqlalchemy==2.0.51
+psycopg[binary]==3.3.4
 google-genai==2.15.0
 groq==0.37.1
 mcp==2.0.0
@@ -11,7 +12,7 @@ google-api-python-client==2.198.0
 google-auth-httplib2==0.4.0
 google-auth-oauthlib==1.4.0
 pyairtable==3.4.2
-redis==8.0.1
+valkey==6.1.1
 
 # RAG
 pinecone==7.3.0

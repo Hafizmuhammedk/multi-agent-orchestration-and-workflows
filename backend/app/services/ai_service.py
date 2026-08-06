@@ -8,17 +8,17 @@ import re
 from typing import AsyncIterator
 
 from agno.run.agent import RunContentEvent
-from agno.db.sqlite import SqliteDb
 
 from app.agents.alex import create_alex_agent
 from app.agents.ethan import create_mentor_agent
 from app.agents.simon import create_simon_agent
+from app.core.database import get_agent_database
 from app.core.logger import get_logger
 from app.core.observability import observe_chat, observe_generation, trace_output
-from app.core.paths import AGENT_DB_PATH, rag_session_dir
+from app.core.paths import rag_session_dir
 from app.schemas.chat import Agent
 from app.services.agent_router import route_agent
-from app.services.redis_service import redis_service
+from app.services.valkey_service import valkey_service
 from app.tools.course_tool import direct_airtable_course_response
 from app.tools.simon_fee_guard import (
     direct_airtable_fee_response,
@@ -159,19 +159,19 @@ def _cache_key(
     digest = hashlib.sha256(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     ).hexdigest()
-    return redis_service.key("llm_cache", _session_cache_scope(session_id), digest)
+    return valkey_service.key("llm_cache", _session_cache_scope(session_id), digest)
 
 
 def _session_context_key(session_id: str) -> str:
-    return redis_service.key("session_context", session_id)
+    return valkey_service.key("session_context", session_id)
 
 
 def _session_agent_key(session_id: str) -> str:
-    return redis_service.key("session_agent", session_id)
+    return valkey_service.key("session_agent", session_id)
 
 
 def _document_revision_key(session_id: str) -> str:
-    return redis_service.key("document_revision", session_id)
+    return valkey_service.key("document_revision", session_id)
 
 
 def _is_cacheable_customer_request(message: str) -> bool:
@@ -258,25 +258,25 @@ class AIService:
         return self.specialists[session_id][agent_name]
 
     def clear_session(self, session_id: str) -> None:
-        """Release in-process and Redis state for a deleted conversation."""
+        """Release in-process and Valkey state for a deleted conversation."""
         self.specialists.pop(session_id, None)
         self.last_agents.pop(session_id, None)
         self.document_revisions.pop(session_id, None)
-        redis_service.delete(
+        valkey_service.delete(
             _session_agent_key(session_id),
             _session_context_key(session_id),
             _document_revision_key(session_id),
         )
-        redis_service.delete_pattern(
-            redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
+        valkey_service.delete_pattern(
+            valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         try:
-            SqliteDb(db_file=str(AGENT_DB_PATH)).delete_session(session_id)
+            get_agent_database().delete_session(session_id)
         except Exception:
             logger.exception("Could not delete agent history - session_id=%s", session_id)
 
     def get_document_revision(self, session_id: str) -> int:
-        cached = redis_service.get_json(_document_revision_key(session_id))
+        cached = valkey_service.get_json(_document_revision_key(session_id))
         if isinstance(cached, dict):
             try:
                 revision = max(0, int(cached.get("revision", 0)))
@@ -289,19 +289,19 @@ class AIService:
     def bump_document_revision(self, session_id: str) -> int:
         revision = self.get_document_revision(session_id) + 1
         self.document_revisions[session_id] = revision
-        redis_service.set_json(
+        valkey_service.set_json(
             _document_revision_key(session_id),
             {"revision": revision},
             ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
         )
-        redis_service.delete_pattern(
-            redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
+        valkey_service.delete_pattern(
+            valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         return revision
 
     def get_session_agent(self, session_id: str) -> str | None:
-        """Return the last specialist, using Redis when it is available."""
-        cached = redis_service.get_json(_session_agent_key(session_id))
+        """Return the last specialist, using Valkey when it is available."""
+        cached = valkey_service.get_json(_session_agent_key(session_id))
         if isinstance(cached, dict) and cached.get("name") in AGENTS_BY_NAME:
             name = str(cached["name"])
             self.last_agents[session_id] = name
@@ -314,7 +314,7 @@ class AIService:
         if name not in AGENTS_BY_NAME:
             return
         self.last_agents[session_id] = name
-        redis_service.set_json(
+        valkey_service.set_json(
             _session_agent_key(session_id),
             {"name": name},
             ttl_seconds=LLM_CACHE_TTL_SECONDS,
@@ -374,8 +374,8 @@ class AIService:
             )
 
     def get_session_context_fingerprint(self, session_id: str) -> str | None:
-        """Return Redis-tracked context for cache-first request handling."""
-        cached = redis_service.get_json(_session_context_key(session_id))
+        """Return Valkey-tracked context for cache-first request handling."""
+        cached = valkey_service.get_json(_session_context_key(session_id))
         if not isinstance(cached, dict):
             return None
         fingerprint = cached.get("fingerprint")
@@ -386,8 +386,8 @@ class AIService:
         session_id: str,
         context_fingerprint: str,
     ) -> None:
-        """Persist the current conversation context fingerprint in Redis."""
-        redis_service.set_json(
+        """Persist the current conversation context fingerprint in Valkey."""
+        valkey_service.set_json(
             _session_context_key(session_id),
             {"fingerprint": context_fingerprint},
             ttl_seconds=LLM_CACHE_TTL_SECONDS,
@@ -405,7 +405,7 @@ class AIService:
             logger.info("LLM cache skipped for customer-specific request")
             return None
 
-        cached = redis_service.get_json(
+        cached = valkey_service.get_json(
             _cache_key(
                 message,
                 session_id,
@@ -437,7 +437,7 @@ class AIService:
         message: str,
         session_id: str,
     ) -> tuple[str, Agent] | None:
-        """Check Redis before database/agent work when session state is available."""
+        """Check Valkey before database/agent work when session state is available."""
         context_fingerprint = self.get_session_context_fingerprint(session_id)
         if context_fingerprint is None:
             return None
@@ -458,7 +458,7 @@ class AIService:
         ):
             return
 
-        redis_service.set_json(
+        valkey_service.set_json(
             _cache_key(
                 message,
                 session_id,

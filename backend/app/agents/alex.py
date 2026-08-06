@@ -17,10 +17,9 @@ These tools work reliably in both standalone and Agno Team route mode.
 import os
 from dotenv import load_dotenv
 from agno.agent import Agent
-from agno.db.sqlite import SqliteDb
 from agno.models.groq import Groq
+from app.core.database import get_agent_database
 from app.core.logger import get_logger
-from app.core.paths import AGENT_DB_PATH
 from app.prompts.alex import SYSTEM as ALEX_SYSTEM
 from app.tools.course_tool import (
     get_all_courses,
@@ -44,8 +43,7 @@ def create_alex_agent(session_id: str = "shared_chat_history") -> Agent:
         Agent: The configured Alex agent with course knowledge tools attached.
     """
     logger.info("Creating Alex (Course Advisor) agent - model=%s", MODEL)
-    AGENT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = SqliteDb(db_file=str(AGENT_DB_PATH))
+    db = get_agent_database()
 
     alex = Agent(
         name="Alex",

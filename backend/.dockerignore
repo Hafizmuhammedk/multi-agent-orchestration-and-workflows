@@ -1,0 +1,30 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+credentials.json
+token.json
+
+# Runtime customer data and logs
+tmp/
+logs/
+*.db
+*.db-*
+*.log
+
+# Local environments and caches
+.venv/
+venv/
+env/
+agent-env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Development-only files
+tests/
+.git/
+.gitignore
+README.md
