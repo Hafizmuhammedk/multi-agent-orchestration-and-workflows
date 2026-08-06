@@ -9,7 +9,7 @@ from typing import Any
 from agno.db.postgres import PostgresDb
 from agno.db.sqlite import SqliteDb
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, URL
 from sqlalchemy.pool import NullPool
 
 from app.core.paths import AGENT_DB_PATH, CONVERSATION_DB_PATH
@@ -25,18 +25,72 @@ def normalize_database_url(url: str) -> str:
     return normalized
 
 
+def database_url_from_parts() -> str | None:
+    """Build a PostgreSQL URL from separate environment variables."""
+    host = os.getenv("DB_HOST", "").strip()
+    if not host:
+        return None
+
+    user = os.getenv("DB_USER", "").strip()
+    password = os.getenv("DB_PASSWORD", "")
+    database = os.getenv("DB_NAME", "postgres").strip() or "postgres"
+    sslmode = os.getenv("DB_SSLMODE", "require").strip()
+
+    missing = [
+        name
+        for name, value in (("DB_USER", user), ("DB_PASSWORD", password))
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            "Missing required database settings: " + ", ".join(missing)
+        )
+
+    raw_port = os.getenv("DB_PORT", "5432").strip() or "5432"
+    try:
+        port = int(raw_port)
+    except ValueError as exc:
+        raise RuntimeError("DB_PORT must be a valid integer") from exc
+
+    query = {"sslmode": sslmode} if sslmode else {}
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username=user,
+        password=password,
+        host=host,
+        port=port,
+        database=database,
+        query=query,
+    ).render_as_string(hide_password=False)
+
+
 def get_database_url() -> str:
     """Return the configured database URL, requiring PostgreSQL in production."""
     configured = normalize_database_url(os.getenv("DATABASE_URL", ""))
+
+    try:
+        split_url = database_url_from_parts()
+    except RuntimeError:
+        # Allow a safe transition from DATABASE_URL to split settings. Once the
+        # split settings are complete, they take priority over this fallback.
+        if configured:
+            return configured
+        raise
+    if split_url:
+        return split_url
+
     if configured:
         return configured
 
     app_env = os.getenv("APP_ENV", "development").strip().lower()
     if app_env in {"production", "prod"}:
-        raise RuntimeError("DATABASE_URL is required when APP_ENV=production")
+        raise RuntimeError(
+            "Database configuration is required when APP_ENV=production; "
+            "set DB_HOST, DB_USER, and DB_PASSWORD"
+        )
 
     # Keep local development and isolated unit tests self-contained. Production
-    # never reaches this fallback because DATABASE_URL is mandatory there.
+    # never reaches this fallback because PostgreSQL settings are mandatory.
     return f"sqlite+pysqlite:///{CONVERSATION_DB_PATH.as_posix()}"
 
 

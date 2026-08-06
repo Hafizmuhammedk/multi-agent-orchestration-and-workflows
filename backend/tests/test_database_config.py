@@ -2,7 +2,11 @@ import os
 import unittest
 from unittest.mock import patch
 
-from app.core.database import get_database_url, normalize_database_url
+from app.core.database import (
+    database_url_from_parts,
+    get_database_url,
+    normalize_database_url,
+)
 
 
 class DatabaseConfigurationTests(unittest.TestCase):
@@ -16,13 +20,13 @@ class DatabaseConfigurationTests(unittest.TestCase):
             "postgresql+psycopg://user:pass@host/db",
         )
 
-    def test_production_requires_database_url(self):
+    def test_production_requires_database_configuration(self):
         with patch.dict(
             os.environ,
-            {"APP_ENV": "production", "DATABASE_URL": ""},
-            clear=False,
+            {"APP_ENV": "production"},
+            clear=True,
         ):
-            with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
+            with self.assertRaisesRegex(RuntimeError, "Database configuration"):
                 get_database_url()
 
     def test_configured_database_url_is_returned(self):
@@ -32,12 +36,70 @@ class DatabaseConfigurationTests(unittest.TestCase):
                 "APP_ENV": "production",
                 "DATABASE_URL": "postgresql://user:pass@host/db?sslmode=require",
             },
-            clear=False,
+            clear=True,
         ):
             self.assertEqual(
                 get_database_url(),
                 "postgresql+psycopg://user:pass@host/db?sslmode=require",
             )
+
+    def test_separate_database_settings_build_encoded_url(self):
+        with patch.dict(
+            os.environ,
+            {
+                "APP_ENV": "production",
+                "DB_HOST": "pooler.example.com",
+                "DB_PORT": "5432",
+                "DB_NAME": "postgres",
+                "DB_USER": "postgres.project",
+                "DB_PASSWORD": "special$pass?word",
+                "DB_SSLMODE": "require",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                database_url_from_parts(),
+                "postgresql+psycopg://postgres.project:special%24pass%3Fword@"
+                "pooler.example.com:5432/postgres?sslmode=require",
+            )
+
+    def test_separate_database_settings_take_priority(self):
+        with patch.dict(
+            os.environ,
+            {
+                "DB_HOST": "pooler.example.com",
+                "DB_USER": "postgres.project",
+                "DB_PASSWORD": "password",
+                "DATABASE_URL": "postgresql://old:old@old.example.com/old",
+            },
+            clear=True,
+        ):
+            self.assertIn("pooler.example.com", get_database_url())
+
+    def test_incomplete_split_settings_use_legacy_url_during_transition(self):
+        with patch.dict(
+            os.environ,
+            {
+                "DB_HOST": "pooler.example.com",
+                "DB_USER": "postgres.project",
+                "DB_PASSWORD": "",
+                "DATABASE_URL": "postgresql://legacy:pass@legacy.example.com/db",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                get_database_url(),
+                "postgresql+psycopg://legacy:pass@legacy.example.com/db",
+            )
+
+    def test_split_settings_require_user_and_password(self):
+        with patch.dict(
+            os.environ,
+            {"DB_HOST": "pooler.example.com"},
+            clear=True,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "DB_USER, DB_PASSWORD"):
+                database_url_from_parts()
 
 
 if __name__ == "__main__":
