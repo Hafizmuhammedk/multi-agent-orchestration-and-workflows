@@ -27,6 +27,8 @@ from app.core.logger import get_logger
 from app.core.paths import BACKEND_DIR
 from app.prompts.simon import SYSTEM as SIMON_SYSTEM
 from app.tools.fees_tool import lookup_fee
+from app.services.contact_authorization import contact_authorization_service
+from app.services.conversation_store import conversation_store
 
 logger = get_logger(__name__)
 
@@ -35,6 +37,10 @@ _ = load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 CONTACT_REQUEST_TO_EMAIL = os.getenv("CONTACT_REQUEST_TO_EMAIL", "").strip()
+try:
+    MODEL_TIMEOUT_SECONDS = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
+except ValueError:
+    MODEL_TIMEOUT_SECONDS = 60
 
 GMAIL_DISABLED_TOOLS = (
     "get_latest_emails",
@@ -81,7 +87,7 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
         Pass the course name as mentioned by the user
         (e.g. 'AI and ML', 'web development').
         """
-        logger.info("Fee lookup requested - course_name=%r", course_name)
+        logger.info("Fee lookup requested - query_length=%d", len(course_name))
         result = lookup_fee(course_name)
         logger.debug("Fee lookup result - %s", result)
         return result
@@ -112,6 +118,22 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
             logger.error("CONTACT_REQUEST_TO_EMAIL is not configured")
             return "Error: contact request recipient is not configured."
 
+        authorized, fingerprint = contact_authorization_service.authorize(
+            session_id,
+            full_name=full_name,
+            phone_number=phone_number,
+            email_address=email_address,
+            reason_for_contact=reason_for_contact,
+        )
+        if not authorized:
+            if fingerprint:
+                return "This confirmed contact request has already been submitted."
+            return (
+                "The contact request was not submitted because the confirmed "
+                "details could not be verified. Please recap all four details and "
+                "ask the user to confirm them."
+            )
+
         body = (
             f"Full Name: {full_name}\n"
             f"Phone Number: {phone_number}\n"
@@ -119,16 +141,36 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
             f"Reason for Contact: {reason_for_contact}"
         )
         logger.info("Submitting contact request email to configured recipient")
-        return gmail_tools.send_email(
-            to=CONTACT_REQUEST_TO_EMAIL,
-            subject="New Contact Request - Mentrex Academy",
-            body=body,
-        )
+        try:
+            result = gmail_tools.send_email(
+                to=CONTACT_REQUEST_TO_EMAIL,
+                subject="New Contact Request - Mentrex Academy",
+                body=body,
+            )
+        except Exception:
+            if fingerprint:
+                conversation_store.release_contact_submission(fingerprint)
+            logger.exception("Confirmed contact request delivery failed")
+            return "The contact request could not be submitted right now. Please try again."
+        result_text = str(result or "")
+        if not result_text or any(
+            marker in result_text.casefold() for marker in ("error", "failed", "failure")
+        ):
+            if fingerprint:
+                conversation_store.release_contact_submission(fingerprint)
+            return "The contact request could not be submitted right now. Please try again."
+        return "The contact request was submitted successfully."
 
     simon = Agent(
         name="Simon",
         role="Financial Manager - handles fees, EMI, payment plans, discounts, refund policy",
-        model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
+        model=Groq(
+            id=MODEL,
+            temperature=0.8,
+            api_key=GROQ_API_KEY,
+            timeout=MODEL_TIMEOUT_SECONDS,
+            max_retries=2,
+        ),
         instructions=SIMON_SYSTEM,
         tools=[lookup_fee_tool, submit_contact_request],
         db=db,

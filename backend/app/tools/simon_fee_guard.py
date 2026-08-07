@@ -39,12 +39,15 @@ def direct_airtable_fee_response(user_message: str) -> str | None:
     fee_result = lookup_fee(user_message)
     if fee_result.startswith("NOT_FOUND:"):
         logger.warning(
-            "Direct Airtable fee lookup had no match - query=%r",
-            user_message,
+            "Direct Airtable fee lookup had no match - query_length=%d",
+            len(user_message),
         )
         return _unavailable_fee_response()
 
-    logger.info("Direct Airtable fee response delivered - query=%r", user_message)
+    logger.info(
+        "Direct Airtable fee response delivered - query_length=%d",
+        len(user_message),
+    )
     return _format_fee_response(fee_result)
 
 
@@ -65,8 +68,8 @@ def guard_financial_response(user_message: str, response: str) -> tuple[str, boo
     fee_result = lookup_fee(user_message)
     if fee_result.startswith("NOT_FOUND:"):
         logger.warning(
-            "Blocked non-Airtable financial response - query=%r",
-            user_message,
+            "Blocked non-Airtable financial response - query_length=%d",
+            len(user_message),
         )
         return _unavailable_fee_response(), True
 

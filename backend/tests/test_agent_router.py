@@ -1,5 +1,9 @@
 import unittest
 
+from tests.support import configure_test_environment
+
+configure_test_environment()
+
 from app.services.agent_router import route_agent
 
 

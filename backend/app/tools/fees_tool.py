@@ -22,13 +22,13 @@ _ALL_FEES_RE = re.compile(
 
 def lookup_fee(course_name: str) -> str:
     query = course_name.strip().lower()
-    logger.debug("lookup_fee called - query=%r", query)
+    logger.debug("lookup_fee called - query_length=%d", len(query))
 
     airtable_result = _lookup_fee_from_airtable(query)
     if airtable_result:
         return airtable_result
 
-    logger.warning("Airtable fee lookup unavailable for query=%r", query)
+    logger.warning("Airtable fee lookup unavailable - query_length=%d", len(query))
     return "NOT_FOUND: Official fee information is currently unavailable."
 
 
@@ -74,7 +74,7 @@ def _lookup_fee_from_airtable(query: str) -> str:
         return _format_all_fee_rows(all_fee_rows)
 
     if not matched_rows:
-        logger.warning("No Airtable fee match found for query=%r", query)
+        logger.warning("No Airtable fee match found - query_length=%d", len(query))
         return "NOT_FOUND: No official fee information exists for this course name."
 
     logger.info("Airtable fee match found - course=%s, %d option(s)", matched_course, len(matched_rows))

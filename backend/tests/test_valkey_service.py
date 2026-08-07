@@ -1,5 +1,9 @@
 import os
 import unittest
+
+from tests.support import configure_test_environment
+
+configure_test_environment()
 from unittest.mock import Mock, call, patch
 
 from app.services import valkey_service as cache_module
@@ -7,6 +11,15 @@ from app.services.valkey_service import ValkeyService
 
 
 class ValkeyServiceTests(unittest.TestCase):
+    def test_required_cleanup_raises_when_enabled_cache_is_unavailable(self):
+        service = ValkeyService()
+        service.enabled = True
+        service.connect = Mock(return_value=False)
+        with self.assertRaises(RuntimeError):
+            service.delete_required("mentrex:test")
+        with self.assertRaises(RuntimeError):
+            service.delete_pattern_required("mentrex:test:*")
+
     def test_aws_serverless_uses_tls_cluster_client(self):
         client = Mock()
         cluster_client = Mock()

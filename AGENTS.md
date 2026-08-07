@@ -13,7 +13,7 @@ repository. Read it before changing code.
   application UI files remain outside the default scope.
 - Preserve unrelated user changes and untracked files. Never reset or clean the
   worktree to make it look clean.
-- Never commit real credentials, uploaded PDFs, runtime databases, logs, Redis
+- Never commit real credentials, uploaded PDFs, runtime databases, logs, Valkey
   dumps, or generated runtime data.
 
 ## Product purpose
@@ -63,8 +63,9 @@ Normal chat requests follow this order:
 
 ```text
 Request
+  -> authenticate the trusted proxy and verify signed owner identity
   -> validate the backend conversation
-  -> Redis exact-cache lookup
+  -> Valkey exact-cache lookup
   -> cache hit: persist the cached user/assistant turn and stream it
   -> cache miss: deterministic responsibility routing
   -> direct safe data path when applicable
@@ -73,19 +74,21 @@ Request
        student-record request -> guarded refusal
        PDF request -> Pinecone retrieval + guarded Ethan generation
   -> otherwise run the selected specialist model
-  -> persist the completed turn in SQLite
+  -> atomically persist the completed turn in PostgreSQL (SQLite in local tests)
   -> cache only when both request and response are safe
   -> return or stream the final response
 ```
 
-Redis is checked before Airtable, Pinecone, or a model when a valid cache entry
-exists. A cache hit must not skip conversation-history persistence.
+After authentication and conversation validation, Valkey is checked before
+Airtable, Pinecone, or a model when a valid cache entry exists. A cache hit must
+not skip atomic conversation-history persistence.
 
-## Redis behavior
+## Valkey behavior
 
-Redis integration lives in:
+Valkey integration lives in:
 
-- `backend/app/services/redis_service.py`
+- `backend/app/services/valkey_service.py`
+- `backend/app/services/redis_service.py` (compatibility import only)
 - `backend/app/services/ai_service.py`
 - `backend/app/services/conversation_store.py`
 
@@ -111,16 +114,17 @@ Never response-cache requests or responses containing likely personal data,
 student records, email addresses, phone numbers, account/payment information,
 callbacks, or other sensitive identifiers.
 
-Redis failures must degrade gracefully to SQLite/model/tool behavior. They must
-not make the API unavailable.
+Valkey failures degrade gracefully during ordinary reads and writes. Required
+deletion cleanup fails safely and remains retryable rather than reporting a
+successful deletion while cached customer data remains.
 
 Important environment variables:
 
 ```text
-REDIS_URL=redis://localhost:6379/0
-REDIS_NAMESPACE=mentrex
-REDIS_ENABLED=true
-REDIS_DEFAULT_TTL_SECONDS=3600
+VALKEY_URL=valkey://localhost:6379/0
+VALKEY_NAMESPACE=mentrex
+VALKEY_ENABLED=true
+VALKEY_DEFAULT_TTL_SECONDS=3600
 LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
@@ -129,9 +133,9 @@ CONVERSATION_CACHE_TTL_SECONDS=86400
 Useful checks:
 
 ```bash
-redis-cli ping
-redis-cli --scan --pattern 'mentrex:*'
-redis-cli MONITOR
+valkey-cli ping
+valkey-cli --scan --pattern 'mentrex:*'
+valkey-cli MONITOR
 ```
 
 ## Airtable behavior
@@ -186,10 +190,10 @@ Deletion flow:
 
 Deleting a conversation must remove all of the following:
 
-- SQLite conversation and messages
-- Redis conversation, routing, context, revision, and response-cache keys
+- PostgreSQL conversation and messages (SQLite in local tests)
+- Valkey conversation, routing, context, revision, rate, and response-cache keys
 - in-process specialist/session state
-- Agno SQLite session history
+- Agno PostgreSQL session history (SQLite in local tests)
 - local uploaded PDF directory
 - Pinecone namespace
 
@@ -201,16 +205,15 @@ remote cleanup failure without exposing internal details to the client.
 Runtime paths are defined in `backend/app/core/paths.py`:
 
 ```text
-backend/tmp/conversations.db       frontend-visible conversation history
-backend/tmp/agent.db               Agno specialist history
+backend/tmp/conversations.db       local/test conversation fallback only
+backend/tmp/agent.db               local/test Agno history fallback only
 backend/tmp/rag_uploads/           original uploaded PDFs by conversation
 backend/logs/                      backend logs
 ```
 
-`ConversationStore` intentionally opens short-lived SQLite connections per
-operation. Do not replace this with one permanent global connection: reloads or
-database-file replacement can leave a long-lived connection attached to an
-unlinked/readonly database.
+`ConversationStore` uses short-lived SQLAlchemy connections, owner-scoped
+queries, atomic turn persistence, and versioned compatibility migrations. Do
+not replace it with one permanent raw SQLite connection.
 
 Runtime files are ignored by Git.
 
@@ -247,7 +250,7 @@ data: {"error":"The AI service is unavailable. Please try again.","done":true}
 ```
 
 Never stream raw exception text. Keep `Cache-Control: no-cache` and
-`X-Accel-Buffering: no`. Alex, Simon, Ethan, direct Airtable responses, and Redis
+`X-Accel-Buffering: no`. Alex, Simon, Ethan, direct Airtable responses, and Valkey
 hits must all use the same SSE shape.
 
 Alex must call course tools silently and produce one post-tool response. Keep the
@@ -260,6 +263,7 @@ Primary endpoints:
 
 ```text
 GET    /                              health
+GET    /ready                         dependency readiness
 POST   /chat                          complete response
 POST   /chat/stream                   SSE response and preferred chat path
 POST   /rag/upload                    upload/index PDF
@@ -275,7 +279,8 @@ GET    /openapi.json                  OpenAPI schema
 
 The frontend must always use IDs created by `POST /conversations`. After a PDF
 upload it must continue using `response.session_id`; a local-only `rag-*` ID does
-not exist in SQLite or Pinecone and will cause conversation/namespace failures.
+not exist in the durable conversation store or Pinecone and will cause
+conversation/namespace failures.
 
 Normal messages, including PDF questions, should go through `/chat/stream` so
 the backend remains responsible for agent selection and history.
@@ -285,6 +290,10 @@ the backend remains responsible for agent selection and history.
 - Development may leave `API_AUTH_TOKEN` empty.
 - Production (`APP_ENV=production`) must fail startup when the token is missing.
 - Authenticated requests may use `X-API-Key` or `Authorization: Bearer`.
+- Production also requires `IDENTITY_SIGNING_SECRET`; a trusted proxy must attach
+  `X-User-ID` and its HMAC-SHA256 `X-User-Signature`.
+- Every conversation, chat, upload, RAG, rename, and delete operation is scoped
+  to the authenticated owner.
 - Health, docs, and OpenAPI remain publicly accessible.
 - Never expose the backend token through a browser `VITE_*` variable. A trusted
   proxy or server-side layer should attach production credentials.
@@ -294,8 +303,9 @@ the backend remains responsible for agent selection and history.
 
 ## Environment setup
 
-Copy values from `backend/.env.example` into an ignored `backend/.env`. Never put
-real secrets in `.env.example`.
+For direct backend runs, copy values from `backend/.env.example` into an ignored
+`backend/.env` or export them in the shell. Docker Compose reads the ignored
+repository-root `.env`. Never put real secrets in `.env.example`.
 
 Required integrations:
 
@@ -309,7 +319,7 @@ AIRTABLE_FEES_TABLE
 GOOGLE_API_KEY
 PINECONE_API_KEY
 index_name
-REDIS_URL
+VALKEY_URL
 ```
 
 Security and runtime controls:
@@ -317,9 +327,23 @@ Security and runtime controls:
 ```text
 RAG_SCORE_THRESHOLD=0.55
 MAX_PDF_UPLOAD_BYTES=10485760
-STREAM_CHUNK_SIZE=32
+STREAM_WORDS_PER_CHUNK=1
 APP_ENV=development
 API_AUTH_TOKEN=
+IDENTITY_SIGNING_SECRET=
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+RATE_LIMIT_PER_MINUTE=60
+MAX_CHAT_MESSAGE_CHARS=8000
+MAX_RAG_QUESTION_CHARS=4000
+MAX_MESSAGES_PER_CONVERSATION=2000
+MAX_PDF_FILES_PER_CONVERSATION=10
+MAX_PDF_PAGES=200
+MAX_PDF_EXTRACTED_CHARS=1000000
+MAX_PDF_CHUNKS=2000
+MODEL_TIMEOUT_SECONDS=60
+AIRTABLE_TIMEOUT_SECONDS=10
+SSE_HEARTBEAT_SECONDS=10
+CONVERSATION_RETENTION_DAYS=0
 ```
 
 ## Running locally
@@ -328,19 +352,19 @@ From the repository root:
 
 ```bash
 cd backend
-source agent-env/bin/activate
-redis-server
+.venv\Scripts\Activate.ps1
+valkey-server
 uvicorn app.main:app --reload --port 8000
 ```
 
-If Redis is already managed by Homebrew, use:
+If Valkey is already managed by Homebrew, use:
 
 ```bash
-brew services start redis
-redis-cli ping
+brew services start valkey
+valkey-cli ping
 ```
 
-Do not start a second Redis process when port `6379` is already listening.
+Do not start a second Valkey process when port `6379` is already listening.
 
 Docker configuration is available through:
 
@@ -360,9 +384,9 @@ The restored Docker files are:
 Run from `backend/` after backend changes:
 
 ```bash
-agent-env/bin/python -m unittest discover -s tests -v
-agent-env/bin/python -m compileall -q app tests
-agent-env/bin/pip check
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+.venv\Scripts\python.exe -m compileall -q app tests
+.venv\Scripts\python.exe -m pip check
 docker compose -f ../docker-compose.yml config --quiet
 ```
 
@@ -377,12 +401,13 @@ focused live checks when credentials are available:
 5. Confirm streamed output ends with the correct `agent` and `done: true` event.
 6. Delete the conversation.
 7. Confirm conversation GET returns 404.
-8. Confirm no local PDF directory, Redis session keys, or Pinecone namespace
+8. Confirm no local PDF directory, Valkey session keys, or Pinecone namespace
    remains.
 
-As of 2026-08-04, the verified baseline is **43 passing tests**, successful
-compilation, no broken installed dependencies, valid Docker Compose config, and
-passing live Alex, Simon, Ethan, Redis, Airtable, SSE, PDF, and cleanup checks.
+As of 2026-08-07, the automated baseline is **87 passing tests**, successful
+compilation, no broken installed dependencies, and valid Docker Compose config.
+Repeat the credentialed Alex, Simon, Ethan, Valkey, Airtable, SSE, PDF, and
+cleanup checks after deployment changes.
 
 ## Regression rules
 
@@ -391,10 +416,10 @@ Do not reintroduce any of these previously fixed failures:
 - Ethan returning "I don't know" when direct retrieval contains the answer.
 - Frontend-selected agents overriding backend responsibility routing.
 - Specific fee questions returning every course fee.
-- Cached responses not appearing in conversation history.
+- Cached responses not appearing atomically in conversation history.
 - Cache entries crossing sessions or surviving document replacement.
 - Sensitive student/customer information entering the response cache.
-- Conversation deletion leaving Redis keys, PDFs, vectors, or agent history.
+- Conversation deletion leaving Valkey keys, PDFs, vectors, or agent history.
 - Re-uploaded PDFs accumulating duplicate vectors.
 - Synchronous RAG work blocking FastAPI's event loop.
 - Raw exception messages appearing in SSE.

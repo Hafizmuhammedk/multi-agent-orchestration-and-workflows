@@ -1,4 +1,8 @@
 import unittest
+
+from tests.support import configure_test_environment
+
+configure_test_environment()
 from unittest.mock import Mock, patch
 
 from langchain_core.documents import Document

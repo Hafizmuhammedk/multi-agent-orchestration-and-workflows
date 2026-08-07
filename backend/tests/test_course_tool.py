@@ -1,4 +1,8 @@
 import unittest
+
+from tests.support import configure_test_environment
+
+configure_test_environment()
 from unittest.mock import patch
 
 from app.tools.course_tool import _find_course_record, direct_airtable_course_response

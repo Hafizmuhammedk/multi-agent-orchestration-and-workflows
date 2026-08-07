@@ -1,5 +1,9 @@
 import unittest
 
+from tests.support import configure_test_environment
+
+configure_test_environment()
+
 from app.tools.fees_tool import (
     _contains_course_name,
     _course_key,
