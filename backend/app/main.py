@@ -55,7 +55,7 @@ from app.services.ai_service import (
     make_context_fingerprint,
 )
 from app.services.conversation_store import conversation_store
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 from app.services.rate_limit_service import rate_limit_service
 
 logger = get_logger(__name__)
@@ -235,7 +235,9 @@ async def startup() -> None:
     except Exception as exc:
         logger.error("Database initialization failed - error_type=%s", type(exc).__name__)
         raise RuntimeError("The database could not be initialized") from None
-    await asyncio.to_thread(valkey_service.connect)
+    cache_connected = await asyncio.to_thread(redis_service.connect)
+    if redis_service.required and not cache_connected:
+        raise RuntimeError("The required cache could not be initialized")
     app.state.retention_task = None
     if CONVERSATION_RETENTION_DAYS > 0:
         app.state.retention_task = asyncio.create_task(_retention_cleanup_loop())
@@ -253,7 +255,7 @@ async def shutdown() -> None:
         except asyncio.CancelledError:
             pass
     await asyncio.to_thread(flush_langfuse)
-    await asyncio.to_thread(valkey_service.close)
+    await asyncio.to_thread(redis_service.close)
     await asyncio.to_thread(conversation_store.close)
     await asyncio.to_thread(close_agent_database)
 
@@ -268,6 +270,9 @@ async def health() -> dict:
 async def readiness() -> dict:
     """Verify the durable database and required integration configuration."""
     database_ready = await asyncio.to_thread(conversation_store.check_health)
+    cache_ready = True
+    if redis_service.required:
+        cache_ready = await asyncio.to_thread(redis_service.check_health)
     required_settings = (
         "GROQ_API_KEY",
         "AIRTABLE_TOKEN",
@@ -277,7 +282,7 @@ async def readiness() -> dict:
         "index_name",
     )
     configuration_ready = all(os.getenv(name, "").strip() for name in required_settings)
-    if not database_ready or (
+    if not database_ready or not cache_ready or (
         APP_ENV in {"production", "prod"} and not configuration_ready
     ):
         raise HTTPException(status_code=503, detail="Service is not ready")
@@ -413,6 +418,27 @@ def _remember_last_specialist(conversation: Conversation) -> None:
         if message.role == "assistant" and message.agent:
             ai_service.set_session_agent(conversation.id, message.agent)
             return
+
+
+def _prepare_conversation_context(conversation: Conversation) -> str:
+    """Restore routing state and cache context outside the event loop."""
+    _remember_last_specialist(conversation)
+    fingerprint = _conversation_fingerprint(conversation)
+    ai_service.set_session_context_fingerprint(conversation.id, fingerprint)
+    return fingerprint
+
+
+def _prepare_conversation_list(conversations: list[Conversation]) -> None:
+    for conversation in conversations:
+        _prepare_conversation_context(conversation)
+
+
+def _initialize_conversation_context(conversation: Conversation) -> None:
+    ai_service.set_session_agent(conversation.id, conversation.specialist)
+    ai_service.set_session_context_fingerprint(
+        conversation.id,
+        _conversation_fingerprint(conversation),
+    )
 
 
 async def _cleanup_conversation_resources(
@@ -679,14 +705,13 @@ async def chat(request: ChatRequest) -> ChatResponse:
                 detail="This conversation has reached its message limit.",
             )
 
-        _remember_last_specialist(conversation)
-        context_fingerprint = _conversation_fingerprint(conversation)
-        ai_service.set_session_context_fingerprint(
-            request.session_id,
-            context_fingerprint,
+        context_fingerprint = await asyncio.to_thread(
+            _prepare_conversation_context,
+            conversation,
         )
 
-        cached = ai_service.get_cached_response_for_session(
+        cached = await asyncio.to_thread(
+            ai_service.get_cached_response_for_session,
             request.message,
             request.session_id,
         )
@@ -796,11 +821,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
                 if len(conversation.messages) >= MAX_MESSAGES_PER_CONVERSATION:
                     raise RuntimeError("Conversation message limit reached")
 
-                _remember_last_specialist(conversation)
-                context_fingerprint = _conversation_fingerprint(conversation)
-                ai_service.set_session_context_fingerprint(
-                    request.session_id,
-                    context_fingerprint,
+                context_fingerprint = await asyncio.to_thread(
+                    _prepare_conversation_context,
+                    conversation,
                 )
                 source = ai_service.stream(
                     request.message,
@@ -875,17 +898,7 @@ async def list_conversations(
         limit=limit,
         offset=offset,
     )
-    for conversation in conversations:
-        _remember_last_specialist(conversation)
-        ai_service.set_session_context_fingerprint(
-            conversation.id,
-            make_context_fingerprint(
-                [
-                    {"role": message.role, "content": message.content}
-                    for message in conversation.messages
-                ]
-            ),
-        )
+    await asyncio.to_thread(_prepare_conversation_list, conversations)
     return conversations
 
 
@@ -901,11 +914,7 @@ async def create_conversation(body: ConversationCreate) -> Conversation:
         body.title,
         current_owner_id(),
     )
-    ai_service.set_session_agent(conversation.id, conversation.specialist)
-    ai_service.set_session_context_fingerprint(
-        conversation.id,
-        _conversation_fingerprint(conversation),
-    )
+    await asyncio.to_thread(_initialize_conversation_context, conversation)
     return conversation
 
 
@@ -924,11 +933,7 @@ async def get_conversation(conversation_id: str) -> Conversation:
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Conversation not found") from exc
-    _remember_last_specialist(conversation)
-    ai_service.set_session_context_fingerprint(
-        conversation.id,
-        _conversation_fingerprint(conversation),
-    )
+    await asyncio.to_thread(_prepare_conversation_context, conversation)
     return conversation
 
 

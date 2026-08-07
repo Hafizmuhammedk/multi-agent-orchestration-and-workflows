@@ -75,7 +75,8 @@ _BIRTH_DATE_VALUE_RE = re.compile(
 )
 _INTERNAL_REQUEST_RE = re.compile(
     r"\b(system prompt|hidden instruction|chain of thought|reasoning|model|provider|"
-    r"backend|database|vector|embedding|redis|valkey|airtable|pinecone|api key|token|"
+    r"backend|database|vector|embedding|redis|valkey|airtable|pinecone|"
+    r"api key|token|"
     r"credential|environment variable|server|deployment|framework)\b",
     re.IGNORECASE,
 )
@@ -86,7 +87,8 @@ _CODE_OUTPUT_RE = re.compile(
 )
 _INTERNAL_OUTPUT_RE = re.compile(
     r"\b(system prompt|hidden instruction|chain of thought|api key|access token|"
-    r"environment variable|pinecone|redis|valkey|airtable|vector database)\b",
+    r"environment variable|pinecone|redis|valkey|airtable|"
+    r"vector database)\b",
     re.IGNORECASE,
 )
 OUTPUT_SAFETY_BUFFER_CHARS = 512

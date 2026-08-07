@@ -26,9 +26,14 @@ the deployment migration is also recorded in
 uvicorn main:app --reload --port 8000
 ```
 
-## Valkey cache and memory
+## Redis cache and memory
 
-Valkey is optional. When `VALKEY_URL` is configured, the backend uses Valkey for:
+Production uses the Redis server installed on the Compute Engine VM. The
+backend connects through `redis-py`; no Google managed-cache API or IAM token is
+involved.
+
+The cache is optional by default. When `REDIS_HOST` is configured, the backend
+uses it for:
 
 - context-aware LLM response caching to reduce repeat model calls
 - cached conversation reads for faster history loading
@@ -40,13 +45,13 @@ Customer requests follow this priority:
 Customer query
   -> authenticate proxy and verify signed owner identity
   -> validate and owner-scope the backend conversation
-  -> Valkey response cache lookup
+  -> Redis response cache lookup
   -> cache hit: skip LLM, agent, Airtable, and RAG work
   -> persist the cached user/assistant turn atomically
   -> cache miss: load conversation context
   -> AI agent / LLM processing
   -> tool or database lookup only when needed by the agent
-  -> store successful final response in Valkey with TTL
+  -> store successful final response in Redis with TTL
   -> return response
 ```
 
@@ -71,11 +76,21 @@ shell. Docker Compose reads the repository-root `.env`.
 GROQ_API_KEY="your-groq-api-key"
 model="llama-3.3-70b-versatile"
 
-VALKEY_URL="valkey://localhost:6379/0"
-VALKEY_NAMESPACE="mentrex"
-VALKEY_ENABLED=true
-VALKEY_CLUSTER_MODE=false
-VALKEY_DEFAULT_TTL_SECONDS=3600
+REDIS_HOST="127.0.0.1"
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_NAMESPACE="mentrex"
+REDIS_ENABLED=false
+REDIS_REQUIRED=false
+REDIS_CLUSTER_MODE=false
+REDIS_DEFAULT_TTL_SECONDS=3600
+REDIS_CONNECT_TIMEOUT_SECONDS=5
+REDIS_SOCKET_TIMEOUT_SECONDS=10
+REDIS_MAX_CONNECTIONS=50
+REDIS_TLS_ENABLED=false
+REDIS_CA_CERT_PATH=""
+REDIS_USERNAME=""
+REDIS_PASSWORD=""
 LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
@@ -111,35 +126,46 @@ Common fee and course-list questions use direct Airtable responses to avoid an
 unnecessary model call. Alex responses stream model output incrementally.
 Ethan streams longer answers through a safety buffer that blocks unsafe document
 content before emission. Simon validates financial answers before sending them
-as SSE chunks so unverified values cannot leak. Valkey hits use the same SSE
+as SSE chunks so unverified values cannot leak. Redis hits use the same SSE
 format. Responses are normalized to whole-word chunks, including live model
 output. Set `STREAM_WORDS_PER_CHUNK` to group multiple words per event; it
 defaults to `1` for word-by-word streaming.
 
-Set `VALKEY_ENABLED=false` or leave `VALKEY_URL` empty to run without the
-optional response and conversation cache. PostgreSQL remains the durable source
-of truth.
+Set `REDIS_ENABLED=false` to run without
+the optional response and conversation cache. PostgreSQL remains the durable
+source of truth.
 
-### AWS ElastiCache Serverless for Valkey
+### Redis on a Compute Engine VM
 
-ElastiCache Serverless requires TLS and a cluster-capable client. Use the cache
-endpoint from the AWS console without an `https://` prefix:
+For a normal single-node Redis installation, keep cluster mode and TLS disabled.
+Set a Redis password and do not expose port `6379` to the public internet.
 
 ```bash
-VALKEY_URL="valkeys://<cache-endpoint>:6379"
-VALKEY_NAMESPACE="mentrex"
-VALKEY_ENABLED=true
-VALKEY_CLUSTER_MODE=true
-VALKEY_DEFAULT_TTL_SECONDS=3600
+REDIS_HOST="127.0.0.1"
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_NAMESPACE="mentrex"
+REDIS_ENABLED=true
+REDIS_REQUIRED=true
+REDIS_CLUSTER_MODE=false
+REDIS_TLS_ENABLED=false
+REDIS_USERNAME=""
+REDIS_PASSWORD="replace-with-a-long-random-password"
 ```
 
-The backend must run in a VPC with network access to the cache. Allow traffic
-from the backend security group to the cache security group on ports `6379` and
-`6380`. If the cache has user-group authentication enabled, include the
-URL-encoded username and password in `VALKEY_URL`.
+When the backend runs directly on the VM, `127.0.0.1` is correct. When it runs
+inside the supplied Docker Compose deployment, use `host.docker.internal`; the
+Compose file maps that name to the VM host. Redis must listen on a host address
+reachable from Docker while remaining protected by authentication and firewall
+rules. Do not bind Redis to every interface without those controls.
 
-The legacy `REDIS_*` settings are accepted temporarily for migration, but new
-deployments should use `VALKEY_*`.
+Connections use bounded timeouts, a bounded connection pool, and a jittered
+reconnect circuit breaker. Cache I/O runs outside FastAPI's event loop.
+
+For VM installation, Docker connectivity, validation, and cutover, see
+[`deploy/gcp/README.md`](deploy/gcp/README.md).
+
+The backend reads only the `REDIS_*` cache contract.
 
 ### Langfuse observability
 
@@ -218,9 +244,10 @@ or server-side client should attach it.
 ### Readiness and streaming
 
 `GET /` is a lightweight liveness endpoint. `GET /ready` verifies database
-access and, in production, required integration configuration. Streaming emits
-SSE comment heartbeats during slow guarded responses so clients and proxies do
-not treat an active request as idle.
+access, required production integration configuration, and Redis when
+`REDIS_REQUIRED=true`. Startup also fails closed when a required cache cannot
+connect. Streaming emits SSE comment heartbeats during slow guarded responses so
+clients and proxies do not treat an active request as idle.
 
 ### Privacy-aware observability
 
@@ -230,30 +257,20 @@ second explicit opt-in, `LANGFUSE_CAPTURE_DOCUMENT_CONTENT=true`; conversation
 deletion cannot remove traces already retained by an external observability
 provider, so configure that provider's retention separately.
 
-### Install Valkey on macOS
+### Install Redis on Ubuntu or Debian
 
-Using Homebrew:
+On the Compute Engine VM:
 
 ```bash
-brew install valkey
+sudo apt-get update
+sudo apt-get install -y redis-server
+sudo systemctl enable --now redis-server
 ```
 
-Start Valkey as a background service:
+Check the server locally:
 
 ```bash
-brew services start valkey
-```
-
-Or run Valkey in the current terminal:
-
-```bash
-valkey-server
-```
-
-Check that Valkey is running:
-
-```bash
-valkey-cli ping
+redis-cli ping
 ```
 
 Expected output:
@@ -262,47 +279,47 @@ Expected output:
 PONG
 ```
 
-Stop the background service:
+Set a long password in `/etc/redis/redis.conf`, keep protected mode enabled, and
+restart Redis:
 
 ```bash
-brew services stop valkey
+sudo systemctl restart redis-server
 ```
 
-### Install Valkey on Windows
+### Install Redis on macOS
 
-Recommended option: run Valkey with Docker Desktop:
+```bash
+brew install redis
+brew services start redis
+redis-cli ping
+```
+
+### Install Redis on Windows
+
+Use Docker Desktop for local development:
 
 ```powershell
-docker run --name mentrex-valkey -p 6379:6379 -d valkey/valkey:9.0
+docker run --name mentrex-redis -p 127.0.0.1:6379:6379 -d redis:8.0
+docker exec -it mentrex-redis redis-cli ping
 ```
 
-Check that Valkey is running:
+### Run with Redis
 
-```powershell
-docker exec -it mentrex-valkey valkey-cli ping
-```
-
-Expected output:
+Configure the backend before starting it:
 
 ```text
-PONG
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_ENABLED=true
+REDIS_REQUIRED=false
+REDIS_CLUSTER_MODE=false
+REDIS_TLS_ENABLED=false
+REDIS_USERNAME=
+REDIS_PASSWORD=
 ```
 
-Stop Valkey:
-
-```powershell
-docker stop mentrex-valkey
-```
-
-Start it again:
-
-```powershell
-docker start mentrex-valkey
-```
-
-### Run with Valkey
-
-Start Valkey first, then run the backend:
+Then run the backend:
 
 ```bash
 uvicorn main:app --reload --port 8000
@@ -316,10 +333,10 @@ curl http://localhost:8000/
 
 ### Test the cache
 
-Use the frontend normally, then inspect Valkey keys:
+Use the frontend normally, then inspect Redis keys:
 
 ```bash
-valkey-cli --scan --pattern 'mentrex:*'
+redis-cli --scan --pattern 'mentrex:*'
 ```
 
 Expected key examples:
@@ -330,10 +347,10 @@ mentrex:conversation:<owner-hash>:<conversation-id>
 mentrex:llm_cache:<session-hash>:<response-hash>
 ```
 
-Watch Valkey live while using the frontend:
+Watch Redis commands while using the frontend:
 
 ```bash
-valkey-cli MONITOR
+redis-cli MONITOR
 ```
 
 You should see `GET` and `SET` commands when conversations load and responses

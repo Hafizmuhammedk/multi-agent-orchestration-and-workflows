@@ -11,7 +11,7 @@ from app.core.logger import get_logger
 from app.schemas.chat import Agent, Conversation
 from app.services.ai_service import ai_service, make_context_fingerprint
 from app.services.conversation_store import conversation_store
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 
 logger = get_logger(__name__)
 load_dotenv()
@@ -36,7 +36,7 @@ def _restore_specialist(conversation: Conversation) -> None:
 async def main() -> None:
     """Run a local terminal conversation through deterministic AIService routing."""
     await asyncio.to_thread(conversation_store.initialize)
-    valkey_service.connect()
+    redis_service.connect()
     conversation = await asyncio.to_thread(
         conversation_store.create,
         "Terminal conversation",
@@ -92,7 +92,7 @@ async def main() -> None:
                     logger.exception("Terminal request failed")
                     print("\nThe assistant is unavailable. Please try again.\n")
     finally:
-        valkey_service.close()
+        redis_service.close()
         conversation_store.close()
         close_agent_database()
 

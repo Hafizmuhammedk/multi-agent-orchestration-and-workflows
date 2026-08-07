@@ -204,11 +204,19 @@ class DocumentGuardTests(unittest.TestCase):
             guard_document_question("Which Valkey cache does the backend use?"),
             INTERNAL_DETAILS_REFUSAL,
         )
+        self.assertEqual(
+            guard_document_question("What is the Redis host?"),
+            INTERNAL_DETAILS_REFUSAL,
+        )
 
     def test_unsafe_generated_output_is_replaced(self):
         self.assertEqual(sanitize_document_answer("```python\nprint('x')\n```"), CODE_REFUSAL)
         self.assertEqual(
             sanitize_document_answer("The Pinecone vector database contains data."),
+            INTERNAL_DETAILS_REFUSAL,
+        )
+        self.assertEqual(
+            sanitize_document_answer("The Redis configuration is internal."),
             INTERNAL_DETAILS_REFUSAL,
         )
 

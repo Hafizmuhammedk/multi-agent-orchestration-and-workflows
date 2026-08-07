@@ -21,7 +21,7 @@ from app.core.paths import rag_session_dir
 from app.schemas.chat import Agent
 from app.services.agent_router import route_agent
 from app.services.contact_authorization import contact_authorization_service
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 from app.tools.course_tool import direct_airtable_course_response
 from app.tools.simon_fee_guard import (
     direct_airtable_fee_response,
@@ -230,19 +230,19 @@ def _cache_key(
     digest = hashlib.sha256(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     ).hexdigest()
-    return valkey_service.key("llm_cache", _session_cache_scope(session_id), digest)
+    return redis_service.key("llm_cache", _session_cache_scope(session_id), digest)
 
 
 def _session_context_key(session_id: str) -> str:
-    return valkey_service.key("session_context", session_id)
+    return redis_service.key("session_context", session_id)
 
 
 def _session_agent_key(session_id: str) -> str:
-    return valkey_service.key("session_agent", session_id)
+    return redis_service.key("session_agent", session_id)
 
 
 def _document_revision_key(session_id: str) -> str:
-    return valkey_service.key("document_revision", session_id)
+    return redis_service.key("document_revision", session_id)
 
 
 def _is_cacheable_customer_request(message: str) -> bool:
@@ -373,19 +373,19 @@ class AIService:
         return self.specialists[session_id][agent_name]
 
     def clear_session(self, session_id: str) -> None:
-        """Release in-process and Valkey state for a deleted conversation."""
+        """Release in-process and Redis state for a deleted conversation."""
         self.specialists.pop(session_id, None)
         self.specialist_last_used.pop(session_id, None)
         self.session_last_used.pop(session_id, None)
         self.last_agents.pop(session_id, None)
         self.document_revisions.pop(session_id, None)
-        valkey_service.delete_required(
+        redis_service.delete_required(
             _session_agent_key(session_id),
             _session_context_key(session_id),
             _document_revision_key(session_id),
         )
-        valkey_service.delete_pattern_required(
-            valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
+        redis_service.delete_pattern_required(
+            redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         try:
             get_agent_database().delete_session(session_id)
@@ -394,7 +394,7 @@ class AIService:
             raise RuntimeError("Agent history cleanup failed") from exc
 
     def get_document_revision(self, session_id: str) -> int:
-        cached = valkey_service.get_json(_document_revision_key(session_id))
+        cached = redis_service.get_json(_document_revision_key(session_id))
         if isinstance(cached, dict):
             try:
                 revision = max(0, int(cached.get("revision", 0)))
@@ -407,19 +407,19 @@ class AIService:
     def bump_document_revision(self, session_id: str) -> int:
         revision = self.get_document_revision(session_id) + 1
         self.document_revisions[session_id] = revision
-        valkey_service.set_json(
+        redis_service.set_json(
             _document_revision_key(session_id),
             {"revision": revision},
             ttl_seconds=DOCUMENT_REVISION_TTL_SECONDS,
         )
-        valkey_service.delete_pattern(
-            valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
+        redis_service.delete_pattern(
+            redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         return revision
 
     def get_session_agent(self, session_id: str) -> str | None:
-        """Return the last specialist, using Valkey when it is available."""
-        cached = valkey_service.get_json(_session_agent_key(session_id))
+        """Return the last specialist, using Redis when available."""
+        cached = redis_service.get_json(_session_agent_key(session_id))
         if isinstance(cached, dict) and cached.get("name") in AGENTS_BY_NAME:
             name = str(cached["name"])
             self.last_agents[session_id] = name
@@ -432,7 +432,7 @@ class AIService:
         if name not in AGENTS_BY_NAME:
             return
         self.last_agents[session_id] = name
-        valkey_service.set_json(
+        redis_service.set_json(
             _session_agent_key(session_id),
             {"name": name},
             ttl_seconds=LLM_CACHE_TTL_SECONDS,
@@ -492,8 +492,8 @@ class AIService:
             )
 
     def get_session_context_fingerprint(self, session_id: str) -> str | None:
-        """Return Valkey-tracked context for cache-first request handling."""
-        cached = valkey_service.get_json(_session_context_key(session_id))
+        """Return Redis context for cache-first request handling."""
+        cached = redis_service.get_json(_session_context_key(session_id))
         if not isinstance(cached, dict):
             return None
         fingerprint = cached.get("fingerprint")
@@ -504,8 +504,8 @@ class AIService:
         session_id: str,
         context_fingerprint: str,
     ) -> None:
-        """Persist the current conversation context fingerprint in Valkey."""
-        valkey_service.set_json(
+        """Persist the conversation context fingerprint in Redis."""
+        redis_service.set_json(
             _session_context_key(session_id),
             {"fingerprint": context_fingerprint},
             ttl_seconds=LLM_CACHE_TTL_SECONDS,
@@ -523,7 +523,7 @@ class AIService:
             logger.info("LLM cache skipped for customer-specific request")
             return None
 
-        cached = valkey_service.get_json(
+        cached = redis_service.get_json(
             _cache_key(
                 message,
                 session_id,
@@ -555,7 +555,7 @@ class AIService:
         message: str,
         session_id: str,
     ) -> tuple[str, Agent] | None:
-        """Check Valkey before database/agent work when session state is available."""
+        """Check Redis before downstream work when session state is available."""
         context_fingerprint = self.get_session_context_fingerprint(session_id)
         if context_fingerprint is None:
             return None
@@ -576,7 +576,7 @@ class AIService:
         ):
             return
 
-        valkey_service.set_json(
+        redis_service.set_json(
             _cache_key(
                 message,
                 session_id,
@@ -620,11 +620,20 @@ class AIService:
         context_fingerprint: str | None = None,
     ) -> tuple[str, Agent]:
         """Run one selected specialist and return its response and identity."""
-        cached = self.get_cached_response(message, session_id, context_fingerprint)
+        cached = await asyncio.to_thread(
+            self.get_cached_response,
+            message,
+            session_id,
+            context_fingerprint,
+        )
         if cached:
             return cached
 
-        selected_agent = self.select_agent(message, session_id)
+        selected_agent = await asyncio.to_thread(
+            self.select_agent,
+            message,
+            session_id,
+        )
 
         direct_student_response = (
             _direct_student_record_response(message)
@@ -633,7 +642,11 @@ class AIService:
         )
         if direct_student_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
-            self.set_session_agent(session_id, selected_agent)
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
             logger.info(
                 "chat() delivered direct student-record response - %d chars",
                 len(direct_student_response),
@@ -648,8 +661,13 @@ class AIService:
             )
         if direct_fee_response:
             selected_agent = AGENTS_BY_NAME["Simon"]
-            self.set_session_agent(session_id, selected_agent)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -670,8 +688,13 @@ class AIService:
             )
         if direct_course_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
-            self.set_session_agent(session_id, selected_agent)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -686,8 +709,13 @@ class AIService:
 
         if selected_agent.name == "Ethan":
             full_response = await self._answer_document(message, session_id)
-            self.set_session_agent(session_id, selected_agent)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -722,13 +750,18 @@ class AIService:
             )
             generation.update(output=trace_output(full_response))
 
-        self.set_session_agent(session_id, selected_agent)
+        await asyncio.to_thread(
+            self.set_session_agent,
+            session_id,
+            selected_agent,
+        )
         logger.info(
             "chat() delivered %d chars from agent=%s",
             len(full_response),
             selected_agent.name,
         )
-        self.set_cached_response(
+        await asyncio.to_thread(
+            self.set_cached_response,
             message,
             session_id,
             context_fingerprint,
@@ -787,7 +820,12 @@ class AIService:
         context_fingerprint: str | None = None,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Run one selected specialist and yield its content and identity."""
-        cached = self.get_cached_response(message, session_id, context_fingerprint)
+        cached = await asyncio.to_thread(
+            self.get_cached_response,
+            message,
+            session_id,
+            context_fingerprint,
+        )
         if cached:
             response, agent = cached
             for chunk in iter_response_chunks(response):
@@ -795,7 +833,11 @@ class AIService:
             yield "", agent
             return
 
-        selected_agent = self.select_agent(message, session_id)
+        selected_agent = await asyncio.to_thread(
+            self.select_agent,
+            message,
+            session_id,
+        )
 
         direct_student_response = (
             _direct_student_record_response(message)
@@ -804,7 +846,11 @@ class AIService:
         )
         if direct_student_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
-            self.set_session_agent(session_id, selected_agent)
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
             logger.info(
                 "stream() delivered direct student-record response - %d chars",
                 len(direct_student_response),
@@ -822,8 +868,13 @@ class AIService:
             )
         if direct_fee_response:
             selected_agent = AGENTS_BY_NAME["Simon"]
-            self.set_session_agent(session_id, selected_agent)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -847,8 +898,13 @@ class AIService:
             )
         if direct_course_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
-            self.set_session_agent(session_id, selected_agent)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -866,12 +922,17 @@ class AIService:
 
         if selected_agent.name == "Ethan":
             response_chunks = []
-            self.set_session_agent(session_id, selected_agent)
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
             async for chunk in self._stream_document(message, session_id):
                 response_chunks.append(chunk)
                 yield chunk, None
             full_response = "".join(response_chunks)
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
@@ -919,9 +980,14 @@ class AIService:
                     yield opening, None
                 generation.update(output=trace_output(full_response))
 
-            self.set_session_agent(session_id, selected_agent)
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
             if full_response:
-                self.set_cached_response(
+                await asyncio.to_thread(
+                    self.set_cached_response,
                     message,
                     session_id,
                     context_fingerprint,
@@ -958,12 +1024,17 @@ class AIService:
             )
             generation.update(output=trace_output(full_response))
 
-        self.set_session_agent(session_id, selected_agent)
+        await asyncio.to_thread(
+            self.set_session_agent,
+            session_id,
+            selected_agent,
+        )
 
         if full_response:
             for chunk in iter_response_chunks(full_response):
                 yield chunk, None
-            self.set_cached_response(
+            await asyncio.to_thread(
+                self.set_cached_response,
                 message,
                 session_id,
                 context_fingerprint,
