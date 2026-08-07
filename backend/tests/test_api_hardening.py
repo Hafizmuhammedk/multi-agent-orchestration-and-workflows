@@ -14,10 +14,12 @@ from app.main import (
     _safe_session_directory,
     app,
     delete_conversation,
+    readiness,
     startup,
     upload_pdf_for_ethan,
 )
 from app.services.conversation_store import conversation_store
+from app.services.redis_service import redis_service
 
 
 class AuthenticationTests(unittest.TestCase):
@@ -38,6 +40,31 @@ class AuthenticationTests(unittest.TestCase):
         ):
             with self.assertRaises(RuntimeError):
                 asyncio.run(startup())
+
+    def test_startup_rejects_unavailable_required_cache(self):
+        with patch.object(redis_service, "required", True), patch.object(
+            redis_service,
+            "connect",
+            return_value=False,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "required cache"):
+                asyncio.run(startup())
+
+    def test_readiness_rejects_unhealthy_required_cache(self):
+        with patch.object(
+            conversation_store,
+            "check_health",
+            return_value=True,
+        ), patch.object(redis_service, "required", True), patch.object(
+            redis_service,
+            "check_health",
+            return_value=False,
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(readiness())
+
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(raised.exception.detail, "Service is not ready")
 
     def test_conversation_endpoints_are_owner_scoped(self):
         with TestClient(app) as client:

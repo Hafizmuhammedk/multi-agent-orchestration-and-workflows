@@ -138,7 +138,7 @@ __pypackages__/
 celerybeat-schedule*
 celerybeat.pid
 
-# Redis
+# Cache server snapshots
 *.rdb
 *.aof
 *.pid

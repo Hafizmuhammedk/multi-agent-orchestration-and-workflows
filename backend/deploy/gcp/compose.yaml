@@ -1,0 +1,39 @@
+name: mentrex-gcp
+
+services:
+  backend:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: mentrex-backend:latest
+    env_file:
+      - path: ./.env.example
+        required: true
+      - path: ../../../.env
+        required: false
+    ports:
+      # Keep the API behind the trusted proxy that signs owner identity headers.
+      - "127.0.0.1:8000:8000"
+    init: true
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=15)
+      interval: 30s
+      timeout: 20s
+      start_period: 30s
+      retries: 3
+    volumes:
+      - backend_tmp:/app/tmp
+      - backend_logs:/app/logs
+
+volumes:
+  backend_tmp:
+  backend_logs:

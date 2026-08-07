@@ -8,7 +8,7 @@ import threading
 import time
 from collections import defaultdict, deque
 
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 
 
 def _positive_int(name: str, default: int) -> int:
@@ -30,8 +30,8 @@ class RateLimitService:
         now = time.monotonic()
         wall_minute = int(time.time() // 60)
         identity_scope = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
-        shared_count = valkey_service.increment_with_ttl(
-            valkey_service.key("rate_limit", identity_scope, str(wall_minute)),
+        shared_count = redis_service.increment_with_ttl(
+            redis_service.key("rate_limit", identity_scope, str(wall_minute)),
             65,
         )
         if shared_count is not None:

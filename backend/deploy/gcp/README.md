@@ -1,0 +1,135 @@
+# Compute Engine and Redis deployment
+
+This deployment runs the backend in Docker on a Compute Engine VM and connects
+to a Redis server installed on that same VM. Redis is used only as a cache;
+PostgreSQL remains the durable source of truth.
+
+## 1. Install Redis on the VM
+
+```bash
+sudo apt-get update
+sudo apt-get install -y redis-server
+sudo systemctl enable --now redis-server
+redis-cli ping
+```
+
+The final command must return `PONG`.
+
+## 2. Secure Redis
+
+Set a long random Redis password, keep protected mode enabled, and never create
+a public GCP firewall rule for TCP `6379`.
+
+The backend container reaches the VM through `host.docker.internal`, which
+`compose.yaml` maps to Docker's host gateway. Find the Docker bridge address:
+
+```bash
+ip -4 address show docker0
+```
+
+In `/etc/redis/redis.conf`:
+
+- Keep `protected-mode yes`.
+- Set `requirepass` to a long generated password.
+- Add the shown `docker0` address to the `bind` line alongside `127.0.0.1`.
+- Set a `maxmemory` budget that leaves enough RAM for the API, database clients,
+  and operating system, and use `maxmemory-policy allkeys-lru` for this cache-only
+  workload.
+- Keep port `6379` blocked from public ingress.
+
+Inspect the Compose network subnet after it is created and allow TCP `6379` at
+the host firewall only from that Docker subnet to the host-gateway address.
+Never use a public source range. Decide explicitly whether cache persistence is
+needed; for a cache-only server, disabling RDB/AOF avoids unnecessary disk I/O.
+
+Restart and verify Redis after editing:
+
+```bash
+sudo systemctl restart redis-server
+sudo systemctl --no-pager --full status redis-server
+```
+
+If the backend runs directly on the VM instead of in Docker, Redis can remain
+bound only to `127.0.0.1` and `REDIS_HOST` should be `127.0.0.1`.
+
+## 3. Configure the backend
+
+From the repository root on the VM:
+
+```bash
+cd backend/deploy/gcp
+test -f ../../../.env || cp .env.example ../../../.env
+chmod 0600 ../../../.env
+```
+
+Populate the repository-root `.env` through the deployment secret workflow.
+For the supplied Docker Compose deployment, configure:
+
+```text
+REDIS_HOST=host.docker.internal
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_NAMESPACE=mentrex-prod
+REDIS_ENABLED=true
+REDIS_REQUIRED=true
+REDIS_CLUSTER_MODE=false
+REDIS_TLS_ENABLED=false
+REDIS_USERNAME=
+REDIS_PASSWORD=<same-long-password-configured-in-redis.conf>
+```
+
+Do not commit the populated `.env`. A normal single Redis server is not a Redis
+Cluster, so keep `REDIS_CLUSTER_MODE=false`.
+
+## 4. Start the backend
+
+```bash
+docker compose --env-file ../../../.env up --build -d
+docker compose --env-file ../../../.env ps
+docker compose --env-file ../../../.env logs --tail=100 backend
+```
+
+The Compose file binds the API to VM loopback on port `8000`. Put a VM-local TLS
+reverse proxy in front of it. The trusted proxy must attach the signed owner
+identity headers required by the production backend.
+
+## 5. Validate
+
+Check Redis on the host without placing the password on the command line:
+
+```bash
+read -rsp 'Redis password: ' REDISCLI_AUTH
+export REDISCLI_AUTH
+redis-cli -h 127.0.0.1 ping
+unset REDISCLI_AUTH
+```
+
+Check the backend and its Redis connection:
+
+```bash
+curl --fail http://127.0.0.1:8000/ready
+
+docker compose --env-file ../../../.env exec backend \
+  getent hosts host.docker.internal
+
+docker compose --env-file ../../../.env exec backend python -c \
+  "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
+```
+
+Then perform the credentialed application checks from `AGENTS.md`: create a
+conversation, verify Alex and Simon routing, upload and query a harmless PDF via
+Ethan, check the final SSE event, delete the conversation, and confirm its local,
+Redis, and Pinecone resources are gone.
+
+## Cut over from a previous cache
+
+PostgreSQL is the durable source of truth, so cache data does not need to be
+copied. Use a cold cutover:
+
+1. Stop traffic to every backend worker.
+2. Deploy all workers with the same Redis configuration and namespace.
+3. Validate the new deployment before restoring traffic.
+4. Review and remove only the application's `mentrex:*` keys from the previous
+   cache, or wait at least the maximum cache TTL.
+
+Do not use `FLUSHDB` on a shared Redis server.

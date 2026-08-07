@@ -13,7 +13,7 @@ repository. Read it before changing code.
   application UI files remain outside the default scope.
 - Preserve unrelated user changes and untracked files. Never reset or clean the
   worktree to make it look clean.
-- Never commit real credentials, uploaded PDFs, runtime databases, logs, Valkey
+- Never commit real credentials, uploaded PDFs, runtime databases, logs, cache
   dumps, or generated runtime data.
 
 ## Product purpose
@@ -65,7 +65,7 @@ Normal chat requests follow this order:
 Request
   -> authenticate the trusted proxy and verify signed owner identity
   -> validate the backend conversation
-  -> Valkey exact-cache lookup
+  -> Redis exact-cache lookup
   -> cache hit: persist the cached user/assistant turn and stream it
   -> cache miss: deterministic responsibility routing
   -> direct safe data path when applicable
@@ -79,16 +79,17 @@ Request
   -> return or stream the final response
 ```
 
-After authentication and conversation validation, Valkey is checked before
+After authentication and conversation validation, Redis is checked before
 Airtable, Pinecone, or a model when a valid cache entry exists. A cache hit must
 not skip atomic conversation-history persistence.
 
-## Valkey behavior
+## Redis behavior
 
-Valkey integration lives in:
+Production uses the Redis server installed on the Compute Engine VM.
 
-- `backend/app/services/valkey_service.py`
-- `backend/app/services/redis_service.py` (compatibility import only)
+Redis integration lives in:
+
+- `backend/app/services/redis_service.py`
 - `backend/app/services/ai_service.py`
 - `backend/app/services/conversation_store.py`
 
@@ -114,17 +115,28 @@ Never response-cache requests or responses containing likely personal data,
 student records, email addresses, phone numbers, account/payment information,
 callbacks, or other sensitive identifiers.
 
-Valkey failures degrade gracefully during ordinary reads and writes. Required
+Redis failures degrade gracefully during ordinary reads and writes. Required
 deletion cleanup fails safely and remains retryable rather than reporting a
 successful deletion while cached customer data remains.
 
 Important environment variables:
 
 ```text
-VALKEY_URL=valkey://localhost:6379/0
-VALKEY_NAMESPACE=mentrex
-VALKEY_ENABLED=true
-VALKEY_DEFAULT_TTL_SECONDS=3600
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_NAMESPACE=mentrex
+REDIS_ENABLED=true
+REDIS_REQUIRED=false
+REDIS_CLUSTER_MODE=false
+REDIS_DEFAULT_TTL_SECONDS=3600
+REDIS_CONNECT_TIMEOUT_SECONDS=5
+REDIS_SOCKET_TIMEOUT_SECONDS=10
+REDIS_MAX_CONNECTIONS=50
+REDIS_TLS_ENABLED=false
+REDIS_CA_CERT_PATH=
+REDIS_USERNAME=
+REDIS_PASSWORD=
 LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
@@ -133,9 +145,9 @@ CONVERSATION_CACHE_TTL_SECONDS=86400
 Useful checks:
 
 ```bash
-valkey-cli ping
-valkey-cli --scan --pattern 'mentrex:*'
-valkey-cli MONITOR
+redis-cli ping
+redis-cli --scan --pattern 'mentrex:*'
+redis-cli MONITOR
 ```
 
 ## Airtable behavior
@@ -191,7 +203,7 @@ Deletion flow:
 Deleting a conversation must remove all of the following:
 
 - PostgreSQL conversation and messages (SQLite in local tests)
-- Valkey conversation, routing, context, revision, rate, and response-cache keys
+- Redis conversation, routing, context, revision, rate, and response-cache keys
 - in-process specialist/session state
 - Agno PostgreSQL session history (SQLite in local tests)
 - local uploaded PDF directory
@@ -250,7 +262,7 @@ data: {"error":"The AI service is unavailable. Please try again.","done":true}
 ```
 
 Never stream raw exception text. Keep `Cache-Control: no-cache` and
-`X-Accel-Buffering: no`. Alex, Simon, Ethan, direct Airtable responses, and Valkey
+`X-Accel-Buffering: no`. Alex, Simon, Ethan, direct Airtable responses, and cache
 hits must all use the same SSE shape.
 
 Alex must call course tools silently and produce one post-tool response. Keep the
@@ -298,6 +310,9 @@ the backend remains responsible for agent selection and history.
 - Never expose the backend token through a browser `VITE_*` variable. A trusted
   proxy or server-side layer should attach production credentials.
 - Keep production CORS explicit and limited to approved origins.
+- The Redis VM port must not be exposed to public ingress. Use loopback for a
+  direct backend process, or the Docker host gateway/private network for a
+  container, protected by authentication and firewall rules.
 - Never expose raw exceptions, API keys, prompts, tool names, vector-store
   details, local paths, or model implementation details in responses.
 
@@ -319,7 +334,7 @@ AIRTABLE_FEES_TABLE
 GOOGLE_API_KEY
 PINECONE_API_KEY
 index_name
-VALKEY_URL
+REDIS_HOST
 ```
 
 Security and runtime controls:
@@ -353,18 +368,10 @@ From the repository root:
 ```bash
 cd backend
 .venv\Scripts\Activate.ps1
-valkey-server
 uvicorn app.main:app --reload --port 8000
 ```
 
-If Valkey is already managed by Homebrew, use:
-
-```bash
-brew services start valkey
-valkey-cli ping
-```
-
-Do not start a second Valkey process when port `6379` is already listening.
+For offline development, set `REDIS_ENABLED=false`.
 
 Docker configuration is available through:
 
@@ -378,6 +385,11 @@ The restored Docker files are:
 - `.dockerignore`
 - `docker-compose.yml`
 - `frontend/Dockerfile`
+- `backend/deploy/gcp/compose.yaml`
+- `backend/deploy/gcp/.env.example`
+
+The GCP VM deployment and cold-cache cutover runbook is
+`backend/deploy/gcp/README.md`.
 
 ## Verification requirements
 
@@ -388,6 +400,7 @@ Run from `backend/` after backend changes:
 .venv\Scripts\python.exe -m compileall -q app tests
 .venv\Scripts\python.exe -m pip check
 docker compose -f ../docker-compose.yml config --quiet
+docker compose -f deploy/gcp/compose.yaml config --quiet
 ```
 
 For changes touching routing, cache, RAG, persistence, or deletion, also perform
@@ -401,12 +414,12 @@ focused live checks when credentials are available:
 5. Confirm streamed output ends with the correct `agent` and `done: true` event.
 6. Delete the conversation.
 7. Confirm conversation GET returns 404.
-8. Confirm no local PDF directory, Valkey session keys, or Pinecone namespace
+8. Confirm no local PDF directory, Redis session keys, or Pinecone namespace
    remains.
 
-As of 2026-08-07, the automated baseline is **87 passing tests**, successful
+As of 2026-08-07, the automated baseline is **104 passing tests**, successful
 compilation, no broken installed dependencies, and valid Docker Compose config.
-Repeat the credentialed Alex, Simon, Ethan, Valkey, Airtable, SSE, PDF, and
+Repeat the credentialed Alex, Simon, Ethan, Redis, Airtable, SSE, PDF, and
 cleanup checks after deployment changes.
 
 ## Regression rules
@@ -419,7 +432,7 @@ Do not reintroduce any of these previously fixed failures:
 - Cached responses not appearing atomically in conversation history.
 - Cache entries crossing sessions or surviving document replacement.
 - Sensitive student/customer information entering the response cache.
-- Conversation deletion leaving Valkey keys, PDFs, vectors, or agent history.
+- Conversation deletion leaving Redis keys, PDFs, vectors, or agent history.
 - Re-uploaded PDFs accumulating duplicate vectors.
 - Synchronous RAG work blocking FastAPI's event loop.
 - Raw exception messages appearing in SSE.

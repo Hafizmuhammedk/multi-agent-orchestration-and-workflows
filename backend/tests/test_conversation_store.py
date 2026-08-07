@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from app.services.conversation_store import ConversationStore
 from app.schemas.chat import Agent
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 
 
 class ConversationStoreConnectionTests(unittest.TestCase):
@@ -105,10 +105,10 @@ class ConversationStoreConnectionTests(unittest.TestCase):
             backup_path = Path(directory) / "conversations.old.db"
             database_url = f"sqlite+pysqlite:///{database_path.as_posix()}"
 
-            with patch.object(valkey_service, "get_json", return_value=None), patch.object(
-                valkey_service,
+            with patch.object(redis_service, "get_json", return_value=None), patch.object(
+                redis_service,
                 "set_json",
-            ), patch.object(valkey_service, "delete"):
+            ), patch.object(redis_service, "delete"):
                 store = ConversationStore(database_url)
                 replacement_store = ConversationStore(database_url)
                 try:
@@ -127,9 +127,9 @@ class ConversationStoreConnectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             database_path = Path(directory) / "conversations.db"
             database_url = f"sqlite+pysqlite:///{database_path.as_posix()}"
-            with patch.object(valkey_service, "get_json", return_value=None), patch.object(
-                valkey_service, "set_json"
-            ), patch.object(valkey_service, "delete"):
+            with patch.object(redis_service, "get_json", return_value=None), patch.object(
+                redis_service, "set_json"
+            ), patch.object(redis_service, "delete"):
                 store = ConversationStore(database_url)
                 try:
                     conversation = store.create()

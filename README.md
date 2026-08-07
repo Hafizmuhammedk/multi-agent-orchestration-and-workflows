@@ -9,6 +9,7 @@ Agno multi-agent router
 Airtable course and fee data
 Pinecone PDF RAG
 Groq answer generation
+Redis caching on the Compute Engine VM
 ```
 
 ## At A Glance
@@ -21,6 +22,7 @@ Groq answer generation
 | PDF RAG | Ethan answers only from uploaded PDFs using Pinecone retrieval. |
 | Streaming chat | `/chat/stream` returns Server-Sent Events for a live chat feel. |
 | Conversation history | SQLite stores conversations and messages locally. |
+| Shared cache | Redis stores shared routing, history, rate, and response-cache state in production. |
 | Upload flow | PDFs can be uploaded, chunked, embedded, and indexed per session. |
 
 ## Specialists
@@ -100,7 +102,7 @@ Airtable Courses     Airtable Fees        Pinecone PDF Context
 | Frontend | React, TypeScript, Vite, Axios, Framer Motion, Lucide React, React Markdown |
 | API | FastAPI, Pydantic, Server-Sent Events |
 | Agents | Agno Team, Agno Agents, Groq |
-| Data | SQLite, Airtable, Pinecone |
+| Data | PostgreSQL/SQLite, Airtable, Pinecone, Redis |
 | RAG | LangChain, Pinecone, Gemini embeddings, Groq generation |
 | Integrations | Gmail tools, Airtable API |
 
@@ -387,6 +389,17 @@ Terminal chat:
 cd backend
 python orchestrator.py
 ```
+
+## Deploy The Backend To Google Cloud
+
+The production VM deployment uses a Redis server installed on the Compute Engine
+VM. The backend uses password authentication, bounded connection pooling, and
+required-cache readiness checks. Redis port `6379` must remain closed to public
+ingress.
+
+Follow the [Compute Engine and Redis runbook](backend/deploy/gcp/README.md) and
+use its production [Compose file](backend/deploy/gcp/compose.yaml). Local
+development can disable the cache with `REDIS_ENABLED=false`.
 
 ## Troubleshooting
 

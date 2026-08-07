@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.database import create_database_engine
 from app.core.security import DEFAULT_OWNER_ID, current_owner_id
 from app.schemas.chat import Agent, Conversation, Message
-from app.services.valkey_service import valkey_service
+from app.services.redis_service import redis_service
 
 DEFAULT_AGENT = Agent(id="course-advisor", name="Alex", role="Course Advisor")
 try:
@@ -188,17 +188,17 @@ class ConversationStore:
         return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:16]
 
     def _conversation_cache_key(self, conversation_id: str, owner_id: str) -> str:
-        return valkey_service.key(
+        return redis_service.key(
             "conversation",
             self._owner_scope(owner_id),
             conversation_id,
         )
 
     def _conversation_list_cache_key(self, owner_id: str) -> str:
-        return valkey_service.key("conversation_list", self._owner_scope(owner_id))
+        return redis_service.key("conversation_list", self._owner_scope(owner_id))
 
     def _cache_conversation(self, conversation: Conversation, owner_id: str) -> None:
-        valkey_service.set_json(
+        redis_service.set_json(
             self._conversation_cache_key(conversation.id, owner_id),
             conversation.model_dump(),
             ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
@@ -209,23 +209,23 @@ class ConversationStore:
         owner_id: str,
         conversation_id: str | None = None,
     ) -> None:
-        valkey_service.delete(
+        redis_service.delete(
             self._conversation_list_cache_key(owner_id),
-            valkey_service.key("conversation_list"),
+            redis_service.key("conversation_list"),
         )
         if conversation_id:
-            valkey_service.delete(
+            redis_service.delete(
                 self._conversation_cache_key(conversation_id, owner_id),
-                valkey_service.key("conversation", conversation_id),
+                redis_service.key("conversation", conversation_id),
             )
 
     def clear_cache_strict(self, owner_id: str, conversation_id: str) -> None:
         """Require cache cleanup before final durable deletion."""
-        valkey_service.delete_required(
+        redis_service.delete_required(
             self._conversation_list_cache_key(owner_id),
-            valkey_service.key("conversation_list"),
+            redis_service.key("conversation_list"),
             self._conversation_cache_key(conversation_id, owner_id),
-            valkey_service.key("conversation", conversation_id),
+            redis_service.key("conversation", conversation_id),
         )
 
     def create(
@@ -263,7 +263,7 @@ class ConversationStore:
         safe_offset = max(0, offset)
         use_cache = safe_limit == 100 and safe_offset == 0
         if use_cache:
-            cached_ids = valkey_service.get_json(
+            cached_ids = redis_service.get_json(
                 self._conversation_list_cache_key(owner)
             )
             if isinstance(cached_ids, list):
@@ -308,7 +308,7 @@ class ConversationStore:
         for conversation in conversations:
             self._cache_conversation(conversation, owner)
         if use_cache:
-            valkey_service.set_json(
+            redis_service.set_json(
                 self._conversation_list_cache_key(owner),
                 conversation_ids,
                 ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
@@ -324,14 +324,14 @@ class ConversationStore:
     ) -> Conversation:
         owner = _owner(owner_id)
         if not include_deleting:
-            cached = valkey_service.get_json(
+            cached = redis_service.get_json(
                 self._conversation_cache_key(conversation_id, owner)
             )
             if cached:
                 try:
                     return Conversation.model_validate(cached)
                 except ValueError:
-                    valkey_service.delete(
+                    redis_service.delete(
                         self._conversation_cache_key(conversation_id, owner)
                     )
 
