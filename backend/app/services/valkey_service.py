@@ -187,6 +187,18 @@ class ValkeyService:
         except ValkeyError as exc:
             logger.warning("Valkey delete failed: %s", exc)
 
+    def delete_required(self, *keys: str) -> None:
+        """Delete keys or raise when an enabled cache cannot be reached."""
+        if not keys or not self.enabled:
+            return
+        if not self.connect():
+            raise RuntimeError("Valkey cleanup is unavailable")
+        try:
+            for key in keys:
+                self._client.delete(key)
+        except ValkeyError as exc:
+            raise RuntimeError("Valkey cleanup failed") from exc
+
     def delete_pattern(self, pattern: str) -> None:
         if not self.connect():
             return
@@ -195,6 +207,31 @@ class ValkeyService:
                 self._client.delete(key)
         except ValkeyError as exc:
             logger.warning("Valkey delete pattern failed for pattern=%s: %s", pattern, exc)
+
+    def delete_pattern_required(self, pattern: str) -> None:
+        """Delete a key pattern or raise when an enabled cache is unavailable."""
+        if not self.enabled:
+            return
+        if not self.connect():
+            raise RuntimeError("Valkey cleanup is unavailable")
+        try:
+            for key in self._client.scan_iter(match=pattern, count=100):
+                self._client.delete(key)
+        except ValkeyError as exc:
+            raise RuntimeError("Valkey cleanup failed") from exc
+
+    def increment_with_ttl(self, key: str, ttl_seconds: int) -> int | None:
+        """Increment a shared counter and set its first-write expiry."""
+        if not self.connect():
+            return None
+        try:
+            count = int(self._client.incr(key))
+            if count == 1:
+                self._client.expire(key, max(1, ttl_seconds))
+            return count
+        except (TypeError, ValueError, ValkeyError) as exc:
+            logger.warning("Valkey counter failed for key=%s: %s", key, exc)
+            return None
 
 
 valkey_service = ValkeyService()

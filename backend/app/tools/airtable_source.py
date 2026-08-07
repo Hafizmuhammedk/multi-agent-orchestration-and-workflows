@@ -42,7 +42,11 @@ def get_records(
     base_id = os.getenv("AIRTABLE_BASE_ID", "")
     table_names = _table_names(table_env, default_tables)
 
-    api = Api(token)
+    try:
+        timeout_seconds = max(1, int(os.getenv("AIRTABLE_TIMEOUT_SECONDS", "10")))
+    except ValueError:
+        timeout_seconds = 10
+    api = Api(token, timeout=(timeout_seconds, timeout_seconds))
 
     for table_name in table_names:
         cache_key = f"{base_id}:{table_name}"
@@ -59,8 +63,7 @@ def get_records(
         except Exception as exc:
             if _is_auth_error(exc):
                 logger.error(
-                    "Airtable authentication failed. Check AIRTABLE_TOKEN and make sure it has access to base %s.",
-                    base_id,
+                    "Airtable authentication failed. Check the configured token and base access."
                 )
                 return []
             logger.warning("Airtable table %r could not be read: %s", table_name, exc)

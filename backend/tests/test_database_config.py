@@ -1,5 +1,9 @@
 import os
 import unittest
+
+from tests.support import configure_test_environment
+
+configure_test_environment()
 from unittest.mock import patch
 
 from app.core.database import (

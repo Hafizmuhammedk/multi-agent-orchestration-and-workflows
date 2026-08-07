@@ -1,5 +1,9 @@
 import os
 import unittest
+
+from tests.support import configure_test_environment
+
+configure_test_environment()
 from unittest.mock import Mock, patch
 
 from app.core.observability import (
@@ -31,6 +35,25 @@ class LangfuseConfigurationTests(unittest.TestCase):
             self.assertFalse(capture_content_enabled())
             self.assertEqual(trace_input("private question"), {"message_chars": 16})
             self.assertEqual(trace_output("private answer"), {"response_chars": 14})
+            self.assertEqual(langchain_callbacks(), [])
+
+    def test_enabled_content_capture_redacts_contact_data(self):
+        environment = {
+            "LANGFUSE_ENABLED": "true",
+            "LANGFUSE_PUBLIC_KEY": "pk-test",
+            "LANGFUSE_SECRET_KEY": "sk-test",
+            "LANGFUSE_CAPTURE_CONTENT": "true",
+        }
+        with patch.dict(os.environ, environment, clear=True):
+            traced = trace_input(
+                "Email me at person@example.com or +1 415 555 0123. "
+                "Full name: Jane Doe; address 42 Market Street. DOB: 2001-04-17"
+            )
+            self.assertNotIn("person@example.com", traced["message"])
+            self.assertNotIn("415 555 0123", traced["message"])
+            self.assertNotIn("Jane Doe", traced["message"])
+            self.assertNotIn("42 Market Street", traced["message"])
+            self.assertNotIn("2001-04-17", traced["message"])
             self.assertEqual(langchain_callbacks(), [])
 
     @patch("app.core.observability.get_langfuse_client")

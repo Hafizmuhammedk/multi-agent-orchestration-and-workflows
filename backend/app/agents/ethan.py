@@ -21,6 +21,10 @@ logger = get_logger(__name__)
 load_dotenv()
 
 MODEL = os.getenv("model", "llama-3.3-70b-versatile")
+try:
+    MODEL_TIMEOUT_SECONDS = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
+except ValueError:
+    MODEL_TIMEOUT_SECONDS = 60
 
 
 def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
@@ -57,6 +61,8 @@ def create_mentor_agent(session_id: str = "shared_chat_history") -> Agent:
         model=Groq(
             id=MODEL,
             api_key=os.getenv("GROQ_API_KEY"),
+            timeout=MODEL_TIMEOUT_SECONDS,
+            max_retries=2,
         ),
         instructions=SYSTEM,
         tools=[search_document],

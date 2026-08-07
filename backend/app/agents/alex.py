@@ -34,6 +34,10 @@ _ = load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 MODEL = os.getenv("model", "llama-3.3-70b-versatile")
+try:
+    MODEL_TIMEOUT_SECONDS = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
+except ValueError:
+    MODEL_TIMEOUT_SECONDS = 60
 
 
 def create_alex_agent(session_id: str = "shared_chat_history") -> Agent:
@@ -48,7 +52,13 @@ def create_alex_agent(session_id: str = "shared_chat_history") -> Agent:
     alex = Agent(
         name="Alex",
         role="Course Advisor - handles courses, admissions, syllabus, schedules, career guidance",
-        model=Groq(id=MODEL, temperature=0.8, api_key=GROQ_API_KEY),
+        model=Groq(
+            id=MODEL,
+            temperature=0.8,
+            api_key=GROQ_API_KEY,
+            timeout=MODEL_TIMEOUT_SECONDS,
+            max_retries=2,
+        ),
         instructions=ALEX_SYSTEM,
         tools=[
             get_all_courses,

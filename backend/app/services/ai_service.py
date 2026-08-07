@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import re
+import time
+from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from agno.run.agent import RunContentEvent
@@ -18,6 +20,7 @@ from app.core.observability import observe_chat, observe_generation, trace_outpu
 from app.core.paths import rag_session_dir
 from app.schemas.chat import Agent
 from app.services.agent_router import route_agent
+from app.services.contact_authorization import contact_authorization_service
 from app.services.valkey_service import valkey_service
 from app.tools.course_tool import direct_airtable_course_response
 from app.tools.simon_fee_guard import (
@@ -49,18 +52,45 @@ try:
     )
 except ValueError:
     CONVERSATION_CACHE_TTL_SECONDS = 86400
+DOCUMENT_REVISION_TTL_SECONDS = max(
+    CONVERSATION_CACHE_TTL_SECONDS,
+    LLM_CACHE_TTL_SECONDS + 60,
+)
 CACHE_VERSION = "llm-response-v6"
 try:
-    STREAM_CHUNK_SIZE = max(1, int(os.getenv("STREAM_CHUNK_SIZE", "32")))
+    STREAM_WORDS_PER_CHUNK = max(
+        1,
+        int(os.getenv("STREAM_WORDS_PER_CHUNK", "1")),
+    )
 except ValueError:
-    logger.warning("Invalid STREAM_CHUNK_SIZE; using 32")
-    STREAM_CHUNK_SIZE = 32
+    logger.warning("Invalid STREAM_WORDS_PER_CHUNK; using 1")
+    STREAM_WORDS_PER_CHUNK = 1
+try:
+    SPECIALIST_IDLE_TTL_SECONDS = max(
+        60,
+        int(os.getenv("SPECIALIST_IDLE_TTL_SECONDS", "1800")),
+    )
+except ValueError:
+    SPECIALIST_IDLE_TTL_SECONDS = 1800
+try:
+    MAX_SPECIALIST_SESSIONS = max(
+        10,
+        int(os.getenv("MAX_SPECIALIST_SESSIONS", "500")),
+    )
+except ValueError:
+    MAX_SPECIALIST_SESSIONS = 500
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 _PHONE_RE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")
+_TRANSIENT_FAILURE_RE = re.compile(
+    r"\b(temporarily unavailable|currently unavailable|couldn't read|"
+    r"could not be (?:read|completed)|service is unavailable|try again shortly)\b",
+    re.IGNORECASE,
+)
 _SENSITIVE_TERM_RE = re.compile(
     r"\b(account|address|application|balance|billing|card|customer\s*id|email|"
     r"enrollment|invoice|my|order|payment|phone|profile|receipt|refund|status|"
     r"transaction|full name|date of birth|student\s*id|learner\s*id|callback|"
+    r"customer\s*id|government\s*id|passport|social security|ssn|upi\s*id|"
     r"call me|contact request|reach out|get in touch|counselling call|counseling call)\b",
     re.IGNORECASE,
 )
@@ -83,10 +113,51 @@ def make_context_fingerprint(messages: list[dict[str, str]]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+_COMPLETE_WORD_RE = re.compile(r"\s*\S+\s+")
+_FINAL_WORD_RE = re.compile(r"\s*\S+(?:\s+|$)")
+
+
+class _WordChunkBuffer:
+    """Convert arbitrary provider fragments into exact word-level chunks."""
+
+    def __init__(self, words_per_chunk: int = STREAM_WORDS_PER_CHUNK) -> None:
+        self.words_per_chunk = max(1, words_per_chunk)
+        self.pending_text = ""
+        self.pending_chunk = ""
+        self.pending_words = 0
+
+    def feed(self, content: str = "", *, final: bool = False) -> list[str]:
+        self.pending_text += content
+        pattern = _FINAL_WORD_RE if final else _COMPLETE_WORD_RE
+        matches = list(pattern.finditer(self.pending_text))
+        consumed = 0
+        chunks: list[str] = []
+
+        for match in matches:
+            token = match.group(0)
+            self.pending_chunk += token
+            self.pending_words += 1
+            consumed = match.end()
+            if self.pending_words >= self.words_per_chunk:
+                chunks.append(self.pending_chunk)
+                self.pending_chunk = ""
+                self.pending_words = 0
+
+        self.pending_text = self.pending_text[consumed:]
+        if final:
+            if self.pending_text:
+                self.pending_chunk += self.pending_text
+                self.pending_text = ""
+            if self.pending_chunk:
+                chunks.append(self.pending_chunk)
+                self.pending_chunk = ""
+                self.pending_words = 0
+        return chunks
+
+
 def iter_response_chunks(response: str):
-    """Split completed responses into exact, SSE-friendly text chunks."""
-    for start in range(0, len(response), STREAM_CHUNK_SIZE):
-        yield response[start : start + STREAM_CHUNK_SIZE]
+    """Split a completed response into exact chunks containing whole words."""
+    yield from _WordChunkBuffer().feed(response, final=True)
 
 
 def _dedupe_repeated_opening(response: str) -> str:
@@ -191,6 +262,7 @@ def _is_cacheable_response(response: str) -> bool:
         or _SENSITIVE_TERM_RE.search(response)
         or _EMAIL_RE.search(response)
         or _PHONE_RE.search(response)
+        or _TRANSIENT_FAILURE_RE.search(response)
     )
 
 
@@ -219,9 +291,48 @@ class AIService:
 
     def __init__(self):
         self.specialists: dict[str, dict[str, object]] = {}
+        self.specialist_last_used: dict[str, float] = {}
+        self.session_last_used: dict[str, float] = {}
         self.last_agents: dict[str, str] = {}
         self.document_revisions: dict[str, int] = {}
+        self._session_locks: dict[str, asyncio.Lock] = {}
         self._specialist_lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def session_guard(self, session_id: str):
+        """Serialize a conversation's load/generate/persist request lifecycle."""
+        self._prune_specialists()
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        await lock.acquire()
+        self.session_last_used[session_id] = time.monotonic()
+        try:
+            yield
+        finally:
+            self.session_last_used[session_id] = time.monotonic()
+            lock.release()
+
+    def _prune_specialists(self) -> None:
+        now = time.monotonic()
+        stale = [
+            session_id
+            for session_id, last_used in self.session_last_used.items()
+            if now - last_used > SPECIALIST_IDLE_TTL_SECONDS
+        ]
+        if len(self.session_last_used) > MAX_SPECIALIST_SESSIONS:
+            overflow = len(self.session_last_used) - MAX_SPECIALIST_SESSIONS
+            oldest = sorted(
+                self.session_last_used,
+                key=self.session_last_used.get,
+            )[:overflow]
+            stale.extend(oldest)
+        for session_id in set(stale):
+            lock = self._session_locks.get(session_id)
+            if lock is not None and lock.locked():
+                continue
+            self.specialists.pop(session_id, None)
+            self.specialist_last_used.pop(session_id, None)
+            self.session_last_used.pop(session_id, None)
+            self._session_locks.pop(session_id, None)
 
     async def initialize(
         self,
@@ -234,11 +345,14 @@ class AIService:
         if agent_name not in AGENTS_BY_NAME:
             raise ValueError(f"Unknown specialist: {agent_name}")
         if agent_name in self.specialists.get(session_id, {}):
+            self.specialist_last_used[session_id] = time.monotonic()
             return
 
         async with self._specialist_lock:
+            self._prune_specialists()
             bucket = self.specialists.setdefault(session_id, {})
             if agent_name in bucket:
+                self.specialist_last_used[session_id] = time.monotonic()
                 return
             logger.info(
                 "Building specialist=%s session_id=%s",
@@ -251,6 +365,7 @@ class AIService:
                 "Ethan": create_mentor_agent,
             }
             bucket[agent_name] = factories[agent_name](session_id=session_id)
+            self.specialist_last_used[session_id] = time.monotonic()
             logger.info("Specialist ready=%s session_id=%s", agent_name, session_id)
 
     async def _get_specialist(self, session_id: str, agent_name: str):
@@ -260,20 +375,23 @@ class AIService:
     def clear_session(self, session_id: str) -> None:
         """Release in-process and Valkey state for a deleted conversation."""
         self.specialists.pop(session_id, None)
+        self.specialist_last_used.pop(session_id, None)
+        self.session_last_used.pop(session_id, None)
         self.last_agents.pop(session_id, None)
         self.document_revisions.pop(session_id, None)
-        valkey_service.delete(
+        valkey_service.delete_required(
             _session_agent_key(session_id),
             _session_context_key(session_id),
             _document_revision_key(session_id),
         )
-        valkey_service.delete_pattern(
+        valkey_service.delete_pattern_required(
             valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         try:
             get_agent_database().delete_session(session_id)
-        except Exception:
+        except Exception as exc:
             logger.exception("Could not delete agent history - session_id=%s", session_id)
+            raise RuntimeError("Agent history cleanup failed") from exc
 
     def get_document_revision(self, session_id: str) -> int:
         cached = valkey_service.get_json(_document_revision_key(session_id))
@@ -292,7 +410,7 @@ class AIService:
         valkey_service.set_json(
             _document_revision_key(session_id),
             {"revision": revision},
-            ttl_seconds=CONVERSATION_CACHE_TTL_SECONDS,
+            ttl_seconds=DOCUMENT_REVISION_TTL_SECONDS,
         )
         valkey_service.delete_pattern(
             valkey_service.key("llm_cache", _session_cache_scope(session_id), "*")
@@ -506,7 +624,13 @@ class AIService:
         if cached:
             return cached
 
-        direct_student_response = _direct_student_record_response(message)
+        selected_agent = self.select_agent(message, session_id)
+
+        direct_student_response = (
+            _direct_student_record_response(message)
+            if selected_agent.name == "Alex"
+            else None
+        )
         if direct_student_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             self.set_session_agent(session_id, selected_agent)
@@ -516,10 +640,12 @@ class AIService:
             )
             return direct_student_response, selected_agent
 
-        direct_fee_response = await asyncio.to_thread(
-            direct_airtable_fee_response,
-            message,
-        )
+        direct_fee_response = None
+        if selected_agent.name == "Simon":
+            direct_fee_response = await asyncio.to_thread(
+                direct_airtable_fee_response,
+                message,
+            )
         if direct_fee_response:
             selected_agent = AGENTS_BY_NAME["Simon"]
             self.set_session_agent(session_id, selected_agent)
@@ -536,10 +662,12 @@ class AIService:
             )
             return direct_fee_response, selected_agent
 
-        direct_course_response = await asyncio.to_thread(
-            direct_airtable_course_response,
-            message,
-        )
+        direct_course_response = None
+        if selected_agent.name == "Alex":
+            direct_course_response = await asyncio.to_thread(
+                direct_airtable_course_response,
+                message,
+            )
         if direct_course_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             self.set_session_agent(session_id, selected_agent)
@@ -556,7 +684,6 @@ class AIService:
             )
             return direct_course_response, selected_agent
 
-        selected_agent = self.select_agent(message, session_id)
         if selected_agent.name == "Ethan":
             full_response = await self._answer_document(message, session_id)
             self.set_session_agent(session_id, selected_agent)
@@ -577,11 +704,15 @@ class AIService:
             message=message,
             agent_name=selected_agent.name,
         ) as generation:
-            async for event in specialist.arun(
-                message, stream=True, session_id=session_id
-            ):
-                if isinstance(event, RunContentEvent) and event.content:
-                    full_response += event.content
+            contact_authorization_service.set_current_message(session_id, message)
+            try:
+                async for event in specialist.arun(
+                    message, stream=True, session_id=session_id
+                ):
+                    if isinstance(event, RunContentEvent) and event.content:
+                        full_response += event.content
+            finally:
+                contact_authorization_service.clear_current_message(session_id)
 
             full_response = _dedupe_repeated_opening(full_response)
             full_response = _guard_response_for_agent(
@@ -617,9 +748,10 @@ class AIService:
         session_id: str,
         context_fingerprint: str | None = None,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
-        """Trace and stream one selected specialist."""
+        """Trace one specialist and normalize all output to whole-word chunks."""
         response_chunks: list[str] = []
         final_agent: Agent | None = None
+        word_buffer = _WordChunkBuffer()
         with observe_chat(
             message=message,
             session_id=session_id,
@@ -632,9 +764,13 @@ class AIService:
             ):
                 if chunk:
                     response_chunks.append(chunk)
+                    for word_chunk in word_buffer.feed(chunk):
+                        yield word_chunk, None
                 if agent is not None:
                     final_agent = agent
-                yield chunk, agent
+                    for word_chunk in word_buffer.feed(final=True):
+                        yield word_chunk, None
+                    yield "", agent
             response = "".join(response_chunks)
             observation.update(
                 output=trace_output(response),
@@ -659,7 +795,13 @@ class AIService:
             yield "", agent
             return
 
-        direct_student_response = _direct_student_record_response(message)
+        selected_agent = self.select_agent(message, session_id)
+
+        direct_student_response = (
+            _direct_student_record_response(message)
+            if selected_agent.name == "Alex"
+            else None
+        )
         if direct_student_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             self.set_session_agent(session_id, selected_agent)
@@ -672,10 +814,12 @@ class AIService:
             yield "", selected_agent
             return
 
-        direct_fee_response = await asyncio.to_thread(
-            direct_airtable_fee_response,
-            message,
-        )
+        direct_fee_response = None
+        if selected_agent.name == "Simon":
+            direct_fee_response = await asyncio.to_thread(
+                direct_airtable_fee_response,
+                message,
+            )
         if direct_fee_response:
             selected_agent = AGENTS_BY_NAME["Simon"]
             self.set_session_agent(session_id, selected_agent)
@@ -695,10 +839,12 @@ class AIService:
             yield "", selected_agent
             return
 
-        direct_course_response = await asyncio.to_thread(
-            direct_airtable_course_response,
-            message,
-        )
+        direct_course_response = None
+        if selected_agent.name == "Alex":
+            direct_course_response = await asyncio.to_thread(
+                direct_airtable_course_response,
+                message,
+            )
         if direct_course_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             self.set_session_agent(session_id, selected_agent)
@@ -718,7 +864,6 @@ class AIService:
             yield "", selected_agent
             return
 
-        selected_agent = self.select_agent(message, session_id)
         if selected_agent.name == "Ethan":
             response_chunks = []
             self.set_session_agent(session_id, selected_agent)
@@ -749,20 +894,24 @@ class AIService:
                 message=message,
                 agent_name=selected_agent.name,
             ) as generation:
-                async for event in specialist.arun(
-                    message, stream=True, session_id=session_id
-                ):
-                    if isinstance(event, RunContentEvent) and event.content:
-                        if opening_resolved:
-                            full_response += event.content
-                            yield event.content, None
-                            continue
+                contact_authorization_service.set_current_message(session_id, message)
+                try:
+                    async for event in specialist.arun(
+                        message, stream=True, session_id=session_id
+                    ):
+                        if isinstance(event, RunContentEvent) and event.content:
+                            if opening_resolved:
+                                full_response += event.content
+                                yield event.content, None
+                                continue
 
-                        opening_buffer += event.content
-                        opening, opening_resolved = _resolve_stream_opening(opening_buffer)
-                        if opening_resolved and opening:
-                            full_response += opening
-                            yield opening, None
+                            opening_buffer += event.content
+                            opening, opening_resolved = _resolve_stream_opening(opening_buffer)
+                            if opening_resolved and opening:
+                                full_response += opening
+                                yield opening, None
+                finally:
+                    contact_authorization_service.clear_current_message(session_id)
 
                 if not opening_resolved and opening_buffer:
                     opening, _ = _resolve_stream_opening(opening_buffer, final=True)
@@ -793,11 +942,15 @@ class AIService:
             message=message,
             agent_name=selected_agent.name,
         ) as generation:
-            async for event in specialist.arun(
-                message, stream=True, session_id=session_id
-            ):
-                if isinstance(event, RunContentEvent) and event.content:
-                    full_response += event.content
+            contact_authorization_service.set_current_message(session_id, message)
+            try:
+                async for event in specialist.arun(
+                    message, stream=True, session_id=session_id
+                ):
+                    if isinstance(event, RunContentEvent) and event.content:
+                        full_response += event.content
+            finally:
+                contact_authorization_service.clear_current_message(session_id)
             full_response = _guard_response_for_agent(
                 message,
                 full_response,
@@ -817,6 +970,13 @@ class AIService:
                 full_response,
                 selected_agent,
             )
+        else:
+            fallback = (
+                f"{selected_agent.name} couldn't complete that response. "
+                "Please try again."
+            )
+            for chunk in iter_response_chunks(fallback):
+                yield chunk, None
         yield "", selected_agent
 
 
