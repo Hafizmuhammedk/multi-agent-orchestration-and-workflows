@@ -41,6 +41,14 @@ class AuthenticationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 asyncio.run(startup())
 
+    def test_production_startup_rejects_missing_identity_secret(self):
+        with patch("app.main.APP_ENV", "production"), patch(
+            "app.main.API_AUTH_TOKEN",
+            "configured-token",
+        ), patch("app.main.IDENTITY_SIGNING_SECRET", ""):
+            with self.assertRaisesRegex(RuntimeError, "IDENTITY_SIGNING_SECRET"):
+                asyncio.run(startup())
+
     def test_startup_rejects_unavailable_required_cache(self):
         with patch.object(redis_service, "required", True), patch.object(
             redis_service,
