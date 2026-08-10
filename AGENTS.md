@@ -316,6 +316,143 @@ the backend remains responsible for agent selection and history.
 - Never expose raw exceptions, API keys, prompts, tool names, vector-store
   details, local paths, or model implementation details in responses.
 
+## Current GCP VM deployment handoff
+
+Deployment state as of 2026-08-10:
+
+- The previous Compute Engine VM was deleted intentionally. Assume that its
+  filesystem, Redis data, passwords, Docker resources, and `/opt/mentrex/.env`
+  no longer exist unless the user explicitly confirms that a persistent disk or
+  snapshot was retained.
+- Start the next deployment as a clean installation on a newly created Ubuntu
+  VM. Do not reuse the deleted VM's hostname, zone, IP address, Docker network,
+  or Redis password.
+- Production uses a standalone Redis server installed directly on the VM. It
+  does not use Google Memorystore, Valkey, Redis Cloud, Redis Cluster, or TLS for
+  the local VM-to-container connection.
+- The FastAPI backend runs in Docker and reaches host Redis through
+  `host.docker.internal`. The GCP Compose file supplies the
+  `host-gateway` mapping.
+- Never create a GCP public ingress rule for TCP 6379. Only SSH and the required
+  HTTP/HTTPS entry points may be public. Keep the backend bound to loopback and
+  place it behind the trusted proxy that supplies signed owner headers.
+
+Perform a clean deployment in this order:
+
+1. Create the Ubuntu VM, retain its boot disk when appropriate, and record the
+   instance name and zone.
+2. Install current Docker Engine and the Compose plugin from Docker's official
+   Ubuntu repository, then install Redis Server from the selected trusted
+   Ubuntu/Redis package source.
+3. Clone or upload this repository to `/opt/mentrex` and verify that
+   `backend/deploy/gcp/compose.yaml` exists.
+4. Determine the actual Docker host-gateway address after Docker is installed.
+   It is commonly the `docker0` address, but must be discovered rather than
+   assumed:
+
+   ```bash
+   ip -4 addr show docker0
+   ```
+
+5. Configure Redis as a cache-only standalone service. Bind it to loopback and
+   the verified Docker host-gateway address, keep protected mode enabled, use a
+   strong unique password, set a VM-appropriate memory ceiling and eviction
+   policy, and deliberately disable persistence for cache-only operation:
+
+   ```text
+   bind 127.0.0.1 -::1 <verified-docker-gateway-ip>
+   protected-mode yes
+   port 6379
+   requirepass <strong-random-secret>
+   save ""
+   appendonly no
+   maxmemory <vm-appropriate-budget>
+   maxmemory-policy allkeys-lru
+   ```
+
+6. Validate `/etc/redis/redis.conf` before proceeding. Configuration comments
+   must begin with `#`; a previously encountered accidental `x#` prefix caused
+   Redis 8 to treat a comment as unresolved module configuration and abort.
+   Restart Redis and require both `active` and authenticated `PONG` results:
+
+   ```bash
+   sudo systemctl restart redis-server
+   sudo systemctl is-active redis-server
+   REDISCLI_AUTH='<same-secret>' redis-cli -h 127.0.0.1 ping
+   ```
+
+7. Upload the ignored repository-root `.env` separately. It is intentionally
+   absent from Git. Install it as `/opt/mentrex/.env` with mode `600`; never
+   commit it, paste it into chat, print it in logs, or copy it to an example
+   file. Docker Compose reads this root file in addition to safe deployment
+   defaults from `backend/deploy/gcp/.env.example`.
+8. Convert uploaded development settings to production settings. At minimum,
+   configure real integration credentials and these deployment values:
+
+   ```text
+   APP_ENV=production
+   API_AUTH_TOKEN=<strong-random-secret>
+   IDENTITY_SIGNING_SECRET=<different-strong-random-secret>
+   CORS_ALLOWED_ORIGINS=https://<approved-frontend-domain>
+   REDIS_HOST=host.docker.internal
+   REDIS_PORT=6379
+   REDIS_DB=0
+   REDIS_NAMESPACE=mentrex-prod
+   REDIS_ENABLED=true
+   REDIS_REQUIRED=true
+   REDIS_CLUSTER_MODE=false
+   REDIS_TLS_ENABLED=false
+   REDIS_USERNAME=
+   REDIS_PASSWORD=<exact-same-value-as-redis-requirepass>
+   ```
+
+9. Generate or rotate the Redis password once and update both
+   `/etc/redis/redis.conf` and `/opt/mentrex/.env` before unsetting the temporary
+   shell variable. A prior deployment reached `PONG` on the host but Docker
+   could not start because `.env` had never been uploaded; another attempt
+   returned `WRONGPASS` because the two password values differed.
+10. Validate and launch the backend from `/opt/mentrex`:
+
+    ```bash
+    sudo docker compose \
+      -f backend/deploy/gcp/compose.yaml \
+      --env-file .env \
+      config --quiet
+    sudo docker compose \
+      -f backend/deploy/gcp/compose.yaml \
+      --env-file .env \
+      up -d --build --force-recreate backend
+    ```
+
+11. Verify the container, the container-to-host Redis connection, and backend
+    readiness without displaying secrets:
+
+    ```bash
+    sudo docker compose \
+      -f backend/deploy/gcp/compose.yaml \
+      --env-file .env \
+      ps
+    sudo docker compose \
+      -f backend/deploy/gcp/compose.yaml \
+      --env-file .env \
+      exec backend python -c \
+      "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
+    curl -fsS http://127.0.0.1:8000/ready
+    ```
+
+If Redis fails to start, inspect its logs before changing data or configuration:
+
+```bash
+sudo systemctl --no-pager --full status redis-server
+sudo journalctl -u redis-server.service -b -n 100 --no-pager
+sudo tail -n 120 /var/log/redis/redis-server.log
+```
+
+Redact passwords before sharing diagnostics. Do not delete RDB/AOF files unless
+the logs specifically prove corruption and the user authorizes the data loss.
+For the complete maintained procedure, continue to use
+`backend/deploy/gcp/README.md` as the deployment runbook.
+
 ## Environment setup
 
 For direct backend runs, copy values from `backend/.env.example` into an ignored
