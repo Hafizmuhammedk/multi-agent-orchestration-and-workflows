@@ -12,7 +12,6 @@ services:
       - path: ../../../.env
         required: false
     ports:
-      # Keep the API behind the trusted proxy that signs owner identity headers.
       - "127.0.0.1:8000:8000"
     init: true
     restart: unless-stopped
