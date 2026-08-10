@@ -19,6 +19,10 @@ import secrets
 from pathlib import Path
 from uuid import uuid4
 
+from app.core.environment import load_application_environment
+
+load_application_environment()
+
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
