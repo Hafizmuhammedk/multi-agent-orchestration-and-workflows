@@ -8,21 +8,21 @@ import { ChatPage } from './pages/ChatPage'
 import { SplashScreen } from './components/SplashScreen/SplashScreen'
 
 function AppContent() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, isLoading } = useAuth()
   const [splashDone, setSplashDone] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
 
   return (
     <>
       {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
-      {splashDone && !isAuthenticated && (
+      {splashDone && !isLoading && !isAuthenticated && (
         authMode === 'login' ? (
           <LoginPage onSwitchToSignUp={() => setAuthMode('signup')} />
         ) : (
           <SignUpPage onSwitchToLogin={() => setAuthMode('login')} />
         )
       )}
-      {splashDone && isAuthenticated && (
+      {splashDone && !isLoading && isAuthenticated && (
         <div
           className="page-enter"
           style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}

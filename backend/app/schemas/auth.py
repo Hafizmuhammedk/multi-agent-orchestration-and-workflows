@@ -42,3 +42,9 @@ class AuthUser(BaseModel):
     id: str
     email: str
     created_at: str
+
+
+class AuthConfig(BaseModel):
+    google_enabled: bool
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""

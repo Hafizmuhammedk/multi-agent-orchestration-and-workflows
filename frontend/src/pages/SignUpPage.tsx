@@ -47,7 +47,7 @@ interface SignUpPageProps {
 }
 
 export function SignUpPage({ onSwitchToLogin }: SignUpPageProps) {
-  const { register, loginWithGoogle } = useAuth()
+  const { authError, clearAuthError, register, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -59,16 +59,18 @@ export function SignUpPage({ onSwitchToLogin }: SignUpPageProps) {
   const [mounted] = useState(true)
 
   const validateEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+  const displayedError = error ?? authError
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    clearAuthError()
     setError(null)
     if (!validateEmail(email)) {
       setError('Please enter a valid email address.')
       return
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters.')
       return
     }
     if (password !== confirmPassword) {
@@ -79,20 +81,21 @@ export function SignUpPage({ onSwitchToLogin }: SignUpPageProps) {
     setIsLoading(true)
     try {
       await register(email, password)
-    } catch (err: any) {
-      setError(err?.message || 'Registration failed. Please try again.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Registration failed. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleGoogle = async () => {
+    clearAuthError()
     setError(null)
     setIsGoogleLoading(true)
     try {
       await loginWithGoogle()
-    } catch {
-      setError('Google sign up failed. Please try again.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Google sign up failed. Please try again.')
     } finally {
       setIsGoogleLoading(false)
     }
@@ -383,7 +386,7 @@ export function SignUpPage({ onSwitchToLogin }: SignUpPageProps) {
           </div>
 
           {/* Error */}
-          {error && (
+          {displayedError && (
             <p
               style={{
                 fontSize: '0.8125rem',
@@ -395,7 +398,7 @@ export function SignUpPage({ onSwitchToLogin }: SignUpPageProps) {
                 border: '1px solid rgba(239,68,68,0.2)',
               }}
             >
-              {error}
+              {displayedError}
             </p>
           )}
 

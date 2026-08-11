@@ -333,6 +333,17 @@ explicit product and security decision.
 
 ## Authentication and deployment
 
+- The browser supports email/password login and Google OAuth through Supabase
+  Auth. Supabase verifies Google; the backend then verifies the Google-backed
+  Supabase access token and exchanges it for its own opaque `HttpOnly` cookie.
+- Browser authentication state must come from `GET /auth/me`, never from
+  `localStorage`. Local storage may hold display preferences only.
+- All Axios requests and `/chat/stream` fetch requests must include credentials
+  so the backend can apply the immutable authenticated user ID as `owner_id`.
+- `GET /auth/config` may expose only the Supabase URL and publishable/legacy anon
+  key. It must reject and never expose a Supabase secret or service-role key.
+- Conversation and uploaded-document metadata stored in the browser must be
+  namespaced by the authenticated backend user ID.
 - Development may leave `API_AUTH_TOKEN` empty.
 - Production (`APP_ENV=production`) must fail startup when the token is missing.
 - Authenticated requests may use `X-API-Key` or `Authorization: Bearer`.

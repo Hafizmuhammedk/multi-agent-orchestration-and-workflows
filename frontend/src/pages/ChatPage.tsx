@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useAuth } from '../contexts/AuthContext'
 import { useTokens } from '../contexts/TokenContext'
 import { AgentPanel } from '../components/AgentPanel'
 import { ChatHeader } from '../components/ChatHeader'
@@ -21,7 +22,7 @@ import type { APIError, Agent, Conversation, Message, RagUploadResponse } from '
 
 const sidebarSessionKey = 'ai-assistant-sidebar-open'
 const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
-const uploadedDocumentsKey = 'ai-assistant-uploaded-documents'
+const uploadedDocumentsKeyPrefix = 'ai-assistant-uploaded-documents'
 
 function storedBoolean(key: string, fallback: boolean) {
   if (typeof window === 'undefined') return fallback
@@ -42,10 +43,16 @@ function createConversationTitle(message: string) {
   return normalized.length > 42 ? `${normalized.slice(0, 42)}…` : normalized
 }
 
-function loadUploadedDocuments(): Record<string, RagUploadResponse> {
+function uploadedDocumentsKey(userId: string): string {
+  return `${uploadedDocumentsKeyPrefix}:${userId}`
+}
+
+function loadUploadedDocuments(userId: string): Record<string, RagUploadResponse> {
   if (typeof window === 'undefined') return {}
   try {
-    return JSON.parse(localStorage.getItem(uploadedDocumentsKey) ?? '{}')
+    // Remove the legacy cross-account metadata cache before loading this user.
+    localStorage.removeItem(uploadedDocumentsKeyPrefix)
+    return JSON.parse(localStorage.getItem(uploadedDocumentsKey(userId)) ?? '{}')
   } catch {
     return {}
   }
@@ -66,6 +73,7 @@ function createInitialLocalConversation(): Conversation {
     title: 'New conversation',
     messages: [],
     group: 'Today',
+    specialist: getDefaultSpecialist(),
   })
 }
 
@@ -84,6 +92,8 @@ function errorMessage(error: unknown, context: 'chat' | 'pdf' = 'chat') {
 }
 
 export function ChatPage() {
+  const { user } = useAuth()
+  const ownerStorageId = user?.id ?? 'unauthenticated'
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createInitialLocalConversation(),
   ])
@@ -102,7 +112,9 @@ export function ChatPage() {
   const [streamingConversationId, setStreamingConversationId] = useState<string | null>(null)
   const [waitingForFirstChunk, setWaitingForFirstChunk] = useState(false)
   const [lastAgent, setLastAgent] = useState<Agent | null>(null)
-  const [uploadedPdfs, setUploadedPdfs] = useState(loadUploadedDocuments)
+  const [uploadedPdfs, setUploadedPdfs] = useState(() =>
+    loadUploadedDocuments(ownerStorageId),
+  )
   const [isUploadingPdf, setIsUploadingPdf] = useState(false)
   const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
   const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
@@ -123,8 +135,11 @@ export function ChatPage() {
   }, [isAgentPanelOpen])
 
   useEffect(() => {
-    localStorage.setItem(uploadedDocumentsKey, JSON.stringify(uploadedPdfs))
-  }, [uploadedPdfs])
+    localStorage.setItem(
+      uploadedDocumentsKey(ownerStorageId),
+      JSON.stringify(uploadedPdfs),
+    )
+  }, [ownerStorageId, uploadedPdfs])
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 768px)')

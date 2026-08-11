@@ -101,6 +101,7 @@ or browser storage.
 Authentication endpoints:
 
 ```text
+GET  /auth/config
 POST /auth/register
 POST /auth/login
 POST /auth/google
@@ -116,9 +117,24 @@ Google-backed Supabase identity for the same backend session cookie. Configure
 `SUPABASE_AUTH_ENABLED=true`, `SUPABASE_URL`, and
 `SUPABASE_PUBLISHABLE_KEY`. A legacy `SUPABASE_ANON_KEY` is also accepted, but
 the service-role key must never be used for this endpoint.
+`GET /auth/config` returns only the browser-safe Supabase project URL and
+publishable key when Google login is enabled. The frontend uses that response to
+start the OAuth redirect and never receives the Supabase service-role key.
 The response contains the safe user record, not the session token. A valid
 account session automatically scopes conversation, chat, upload, rename, and
 deletion operations to that user's immutable backend user ID.
+
+In Supabase Authentication settings, enable Google, add the exact frontend
+origin to the redirect allow list, and use the Supabase callback URL shown in
+the provider page as the authorized redirect URI in Google Cloud. Add both
+`http://localhost:5174` for local development and the exact production frontend
+URL; avoid a broad production wildcard.
+
+When the frontend and API are on different sites (for example, a Vercel domain
+calling `api.thanseef.in`), set `AUTH_COOKIE_SAMESITE=none`. This is accepted
+only in production, where the cookie is also `Secure`. When both use subdomains
+of the same site, keep the safer `AUTH_COOKIE_SAMESITE=lax`. In both cases,
+`CORS_ALLOWED_ORIGINS` must contain the exact frontend origin.
 
 ## 4. Start the backend
 

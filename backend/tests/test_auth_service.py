@@ -131,6 +131,16 @@ class AccountApiTests(unittest.TestCase):
                         conversation_id,
                         [item["id"] for item in owner_b_history.json()],
                     )
+                    self.assertEqual(
+                        client.get(f"/conversations/{conversation_id}").status_code,
+                        404,
+                    )
+                    self.assertEqual(
+                        client.delete(
+                            f"/conversations/{conversation_id}", headers=origin
+                        ).status_code,
+                        404,
+                    )
 
                     client.post("/auth/logout", headers=origin)
                     logged_in = client.post(

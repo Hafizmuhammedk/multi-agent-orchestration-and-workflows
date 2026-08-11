@@ -61,6 +61,13 @@ class SupabaseAuthServiceTests(unittest.TestCase):
                 enabled=True,
             ).configured
         )
+        self.assertFalse(
+            SupabaseAuthService(
+                "https://project.supabase.co",
+                "sb_secret_server_only",
+                enabled=True,
+            ).configured
+        )
 
     def test_verified_google_user_is_returned_from_supabase(self):
         service = SupabaseAuthService(
@@ -182,6 +189,26 @@ class ExternalIdentityTests(unittest.TestCase):
 
 
 class GoogleLoginApiTests(unittest.TestCase):
+    def test_auth_config_exposes_only_configured_publishable_client_values(self):
+        verifier = SupabaseAuthService(
+            "https://project.supabase.co",
+            "sb_publishable_test",
+            enabled=True,
+        )
+        with patch("app.main.supabase_auth_service", verifier):
+            with TestClient(app) as client:
+                response = client.get("/auth/config")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "google_enabled": True,
+                "supabase_url": "https://project.supabase.co",
+                "supabase_publishable_key": "sb_publishable_test",
+            },
+        )
+
     def test_google_login_sets_backend_session_and_restores_same_owner(self):
         with tempfile.TemporaryDirectory() as directory:
             database_url = f"sqlite+pysqlite:///{(Path(directory) / 'auth.db').as_posix()}"
