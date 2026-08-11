@@ -297,6 +297,40 @@ conversation/namespace failures.
 Normal messages, including PDF questions, should go through `/chat/stream` so
 the backend remains responsible for agent selection and history.
 
+## Contact-request email
+
+Simon sends a contact-request email only after collecting the required contact
+details and receiving the user's explicit confirmation. The integration is
+configured in `backend/app/agents/simon.py` with Agno `GmailTools` and the
+restricted Gmail compose scope.
+
+Local Gmail OAuth files are:
+
+- `backend/credentials.json` for the Google OAuth client configuration.
+- `backend/token.json` for the generated user authorization token.
+
+Both files contain credentials. They must remain ignored by Git and must never
+be printed, pasted into chat, copied into `.env`, included in an image, or added
+to an example file. `GMAIL_TOKEN_PATH` contains only the filesystem path to
+`token.json`; it does not contain the JSON token itself. For a direct Windows
+backend run, the current local form is:
+
+```text
+GMAIL_TOKEN_PATH=C:/customer-content-sales-agents/backend/token.json
+CONTACT_REQUEST_TO_EMAIL=<approved-recipient-address>
+```
+
+An empty or missing `GMAIL_TOKEN_PATH` falls back to
+`backend/token.json`. Restart the backend after changing the path. Do not reuse
+the Windows path inside Linux or Docker: mount the credential files into the
+container and set `GMAIL_TOKEN_PATH` to the token's container path. The current
+Docker ignore rules deliberately prevent `credentials.json` and `token.json`
+from being copied into an image.
+
+Never claim that a contact request was submitted unless Gmail confirms the send.
+Do not broaden the Gmail scope or enable inbox-reading/deletion tools without an
+explicit product and security decision.
+
 ## Authentication and deployment
 
 - Development may leave `API_AUTH_TOKEN` empty.
@@ -472,6 +506,8 @@ GOOGLE_API_KEY
 PINECONE_API_KEY
 index_name
 REDIS_HOST
+CONTACT_REQUEST_TO_EMAIL
+GMAIL_TOKEN_PATH
 ```
 
 Security and runtime controls:
