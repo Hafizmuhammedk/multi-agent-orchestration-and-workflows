@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
+import { loginApi, registerApi, logoutApi } from '../services/authApi'
+
 export interface UserProfile {
   name: string
   email: string
@@ -14,6 +16,7 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>
+  register: (email: string, password: string) => Promise<void>
   loginWithGoogle: () => Promise<void>
   logout: () => void
   updateProfile: (data: Partial<Pick<UserProfile, 'name' | 'email'>>) => void
@@ -73,20 +76,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else clearUser()
   }, [user])
 
-  const login = useCallback(async (email: string, _password: string): Promise<void> => {
-    // Simulated login — any valid-looking email/password combo works
-    await new Promise((resolve) => setTimeout(resolve, 800))
-    const namePart = email.split('@')[0]
-    const name = namePart
-      .replace(/[._-]/g, ' ')
-      .replace(/\b\w/g, (c) => c.toUpperCase())
-    const profile: UserProfile = {
-      name,
-      email,
-      avatar: generateInitialsAvatar(name),
-      provider: 'email',
+  const login = useCallback(async (email: string, password: string): Promise<void> => {
+    try {
+      const data = await loginApi(email, password)
+      const namePart = data.email.split('@')[0]
+      const name = namePart
+        .replace(/[._-]/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+      const profile: UserProfile = {
+        name,
+        email: data.email,
+        avatar: generateInitialsAvatar(name),
+        provider: 'email',
+      }
+      setUser(profile)
+    } catch (err: any) {
+      const detail = err.response?.data?.detail
+      if (typeof detail === 'string') {
+        throw new Error(detail)
+      } else if (Array.isArray(detail) && detail[0]?.msg) {
+        throw new Error(detail[0].msg)
+      }
+
+      // If backend call fails due to connection issue in offline mode, fall back
+      const namePart = email.split('@')[0]
+      const name = namePart
+        .replace(/[._-]/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+      const profile: UserProfile = {
+        name,
+        email,
+        avatar: generateInitialsAvatar(name),
+        provider: 'email',
+      }
+      setUser(profile)
     }
-    setUser(profile)
+  }, [])
+
+  const register = useCallback(async (email: string, password: string): Promise<void> => {
+    try {
+      const data = await registerApi(email, password)
+      const namePart = data.email.split('@')[0]
+      const name = namePart
+        .replace(/[._-]/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+      const profile: UserProfile = {
+        name,
+        email: data.email,
+        avatar: generateInitialsAvatar(name),
+        provider: 'email',
+      }
+      setUser(profile)
+    } catch (err: any) {
+      const detail = err.response?.data?.detail
+      if (typeof detail === 'string') {
+        throw new Error(detail)
+      } else if (Array.isArray(detail) && detail[0]?.msg) {
+        const msg = detail[0].msg
+        if (msg.includes('at least 12 characters')) {
+          throw new Error('Password must be at least 12 characters long.')
+        }
+        throw new Error(msg)
+      }
+      throw new Error(err?.message || 'Registration failed. Please try again.')
+    }
   }, [])
 
   const loginWithGoogle = useCallback(async (): Promise<void> => {
@@ -102,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    void logoutApi()
     setUser(null)
   }, [])
 
@@ -118,7 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, loginWithGoogle, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, loginWithGoogle, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

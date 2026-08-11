@@ -42,7 +42,11 @@ function EyeIcon({ open }: { open: boolean }) {
   )
 }
 
-export function LoginPage() {
+interface LoginPageProps {
+  onSwitchToSignUp?: () => void
+}
+
+export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
   const { login, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -456,7 +460,13 @@ export function LoginPage() {
           Don't have an account?{' '}
           <span
             style={{ color: '#ffffff', cursor: 'pointer', fontWeight: 600 }}
-            onClick={() => setError('Sign up is not available yet. Use any email to sign in.')}
+            onClick={() => {
+              if (onSwitchToSignUp) {
+                onSwitchToSignUp()
+              } else {
+                setError('Sign up is not available yet. Use any email to sign in.')
+              }
+            }}
           >
             Sign up
           </span>
