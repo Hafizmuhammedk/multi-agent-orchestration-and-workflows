@@ -1,11 +1,9 @@
 import { FileText, Image } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { AIBrainIcon } from '../icons/AIBrainIcon'
+import { useEffect, useState } from 'react'
 import { MarkdownContent } from './MarkdownContent'
-import {
-  MessageActions,
-  type MessageFeedback,
-} from './MessageActions'
+import { MessageActions, type MessageFeedback } from './MessageActions'
+import SiriOrb from '../smoothui/SiriOrb'
+import AILoader from '../smoothui/AILoader'
 import type { UploadedAttachment } from '../../types/chat'
 
 export type MessageRole = 'user' | 'assistant'
@@ -15,6 +13,13 @@ function formatMessageTime(timestamp?: string) {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return null
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export interface MessageBubbleProps {
@@ -29,9 +34,10 @@ export interface MessageBubbleProps {
 }
 
 /**
- * StreamingContent renders assistant message text with a typewriter/fade-in
- * effect while streaming. Each new chunk of content fades in smoothly.
- * Uses a React ref to detect new content and apply a CSS animation class.
+ * StreamingContent renders assistant message text.
+ * During streaming, MarkdownContent renders plain text (no animation).
+ * Once streaming completes, isStreaming=false triggers the TextReveal
+ * blur-reveal animation once for the final, complete message.
  */
 function StreamingContent({
   content,
@@ -40,25 +46,9 @@ function StreamingContent({
   content: string
   isStreaming: boolean
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const prevLengthRef = useRef(content.length)
-
-  useEffect(() => {
-    if (!isStreaming || !containerRef.current) return
-    if (content.length > prevLengthRef.current) {
-      // Briefly add class to trigger CSS fade-in on the text node
-      const el = containerRef.current
-      el.classList.remove('stream-chunk')
-      // force reflow so animation restarts
-      void el.offsetHeight
-      el.classList.add('stream-chunk')
-      prevLengthRef.current = content.length
-    }
-  }, [content, isStreaming])
-
   return (
-    <div ref={containerRef}>
-      <MarkdownContent content={content} />
+    <div className="text-sm leading-relaxed">
+      <MarkdownContent content={content} isStreaming={isStreaming} />
     </div>
   )
 }
@@ -77,48 +67,50 @@ export function MessageBubble({
   const displayTime = formatMessageTime(timestamp)
 
   useEffect(() => {
-    // Trigger entrance animation after mount
     requestAnimationFrame(() => setIsVisible(true))
   }, [])
 
   const hasAttachments = attachments.length > 0
   const attachmentList = hasAttachments ? (
-    <div className="mb-3 flex flex-wrap gap-2">
+    <div className="mb-2.5 flex flex-wrap gap-2">
       {attachments.map((attachment) => {
         const isImage = attachment.mimeType.startsWith('image/')
         const Icon = isImage ? Image : FileText
+        const sizeStr = formatFileSize(attachment.size)
 
         return (
           <span
-            className="inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium backdrop-blur-xs transition-colors"
             key={attachment.id}
             title={attachment.originalName}
             style={{
-              background: 'var(--bg-container-high)',
+              background: role === 'user' ? 'rgba(255, 255, 255, 0.15)' : 'var(--bg-container-high)',
               border: '1px solid var(--border-subtle)',
-              color: 'var(--text-secondary)',
+              color: role === 'user' ? 'inherit' : 'var(--text-secondary)',
             }}
           >
-            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="truncate">{attachment.fileName}</span>
+            <Icon aria-hidden="true" className="size-3.5 shrink-0 opacity-80" />
+            <span className="truncate max-w-[180px]">{attachment.fileName}</span>
+            {sizeStr ? <span className="opacity-60 text-[10px]">{sizeStr}</span> : null}
           </span>
         )
       })}
     </div>
   ) : null
 
+  // ── User bubble ───────────────────────────────────────────────────────────
   if (role === 'user') {
     return (
       <article
-        className="flex w-full flex-col items-end"
+        className="flex w-full flex-col items-end my-1.5"
         style={{
           opacity: isVisible ? 1 : 0,
           transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
-          transition: 'opacity 0.28s ease, transform 0.28s ease',
+          transition: 'opacity 0.28s cubic-bezier(.23,1,.32,1), transform 0.28s cubic-bezier(.23,1,.32,1)',
         }}
       >
         <div
-        className="max-w-[82%] rounded-lg px-3 py-2.5 sm:max-w-[68%]"
+          className="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-tr-xs px-4 py-3 text-sm shadow-xs transition-shadow"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-subtle)',
@@ -130,8 +122,8 @@ export function MessageBubble({
         </div>
         {displayTime ? (
           <time
-          className="mr-1 mt-1 text-[10px]"
-            style={{ color: 'var(--text-muted)', opacity: 0.6 }}
+            className="mr-1 mt-1 text-[11px] font-mono"
+            style={{ color: 'var(--text-muted)', opacity: 0.7 }}
           >
             {displayTime}
           </time>
@@ -140,37 +132,29 @@ export function MessageBubble({
     )
   }
 
+  // ── Assistant bubble ──────────────────────────────────────────────────────
   return (
     <article
       aria-busy={isStreaming}
-      className="flex w-full flex-col items-start"
+      className="flex w-full flex-col items-start my-2"
       style={{
         opacity: isVisible ? 1 : 0,
         transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
-        transition: 'opacity 0.32s ease, transform 0.32s ease',
+        transition: 'opacity 0.32s cubic-bezier(.23,1,.32,1), transform 0.32s cubic-bezier(.23,1,.32,1)',
       }}
     >
-      {/* AI label */}
-      <div className="mb-1.5 flex items-center gap-1.5 px-1">
-        <div
-          className="flex size-5 items-center justify-center rounded-md"
-          style={{
-            background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
-            border: '1px solid var(--border-default)',
-            boxShadow: '0 0 8px var(--accent-glow)',
-          }}
-        >
-          <AIBrainIcon size={12} style={{ color: 'var(--brand-icon)' }} />
-        </div>
+      {/* AI Specialist Header Row */}
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <SiriOrb size="22px" state={isStreaming ? 'streaming' : 'done'} />
         <span
-          className="text-xs font-semibold"
-          style={{ color: 'var(--text-secondary)' }}
+          className="text-xs font-semibold tracking-tight flex items-center gap-1.5"
+          style={{ color: 'var(--text-primary)' }}
         >
           {specialistName}
         </span>
         {displayTime ? (
           <time
-            className="ml-1 text-[10px] font-normal normal-case tracking-normal"
+            className="text-[11px] font-mono"
             style={{ color: 'var(--text-muted)', opacity: 0.7 }}
           >
             {displayTime}
@@ -178,14 +162,14 @@ export function MessageBubble({
         ) : null}
       </div>
 
-      {/* Message bubble */}
+      {/* Assistant Card Body */}
       <div
         aria-live="polite"
-        className="group w-full rounded-lg px-3 py-2.5 sm:max-w-[760px] sm:px-4 sm:py-3"
+        className="group relative w-full max-w-[820px] rounded-2xl p-4 sm:p-5 shadow-xs transition-all duration-200"
         style={{
           background: 'var(--bg-container)',
+          border: '1px solid var(--border-default)',
           color: 'var(--text-primary)',
-          transition: 'all 0.3s ease',
         }}
       >
         {attachmentList}
@@ -195,34 +179,19 @@ export function MessageBubble({
             {isStreaming && <span className="streaming-cursor" aria-hidden="true" />}
           </>
         ) : (
-          <div
-            className="flex min-h-7 items-center gap-3 text-sm"
-            role="status"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <span className="sr-only">Waiting for response</span>
-            <span aria-hidden="true" className="flex gap-1">
-              <span
-                className="dot-1 size-1.5 rounded-full"
-                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
-              />
-              <span
-                className="dot-2 size-1.5 rounded-full"
-                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
-              />
-              <span
-                className="dot-3 size-1.5 rounded-full"
-                style={{ background: 'var(--accent-main)', display: 'inline-block' }}
-              />
-            </span>
+          <div className="py-1">
+            <AILoader label="Thinking" showElapsed variant="dots" />
           </div>
         )}
+
         {!isStreaming && content ? (
-          <MessageActions
-            content={content}
-            onFeedback={onFeedback}
-            onRegenerate={onRegenerate}
-          />
+          <div className="mt-3 pt-2 border-t border-border-subtle/50 flex items-center justify-between">
+            <MessageActions
+              content={content}
+              onFeedback={onFeedback}
+              onRegenerate={onRegenerate}
+            />
+          </div>
         ) : null}
       </div>
     </article>

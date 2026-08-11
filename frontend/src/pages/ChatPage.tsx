@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useTokens } from '../contexts/TokenContext'
 import { AgentPanel } from '../components/AgentPanel'
 import { ChatHeader } from '../components/ChatHeader'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
@@ -59,6 +60,15 @@ function normalizeConversation(conversation: Conversation): Conversation {
   }
 }
 
+function createInitialLocalConversation(): Conversation {
+  return normalizeConversation({
+    id: `local-init-${Date.now()}`,
+    title: 'New conversation',
+    messages: [],
+    group: 'Today',
+  })
+}
+
 function errorMessage(error: unknown, context: 'chat' | 'pdf' = 'chat') {
   const apiError = error as APIError
   if (context === 'pdf') {
@@ -74,8 +84,12 @@ function errorMessage(error: unknown, context: 'chat' | 'pdf' = 'chat') {
 }
 
 export function ChatPage() {
-  const [conversations, setConversations] = useState<Conversation[]>([])
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null)
+  const [conversations, setConversations] = useState<Conversation[]>(() => [
+    createInitialLocalConversation(),
+  ])
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
+    () => conversations[0]?.id ?? null,
+  )
   const [inputValue, setInputValue] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isWelcomeView, setIsWelcomeView] = useState(true)
@@ -92,11 +106,13 @@ export function ChatPage() {
   const [isUploadingPdf, setIsUploadingPdf] = useState(false)
   const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
   const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
+  const { consumeTokensForMessage, consumeTokensForResponse } = useTokens()
 
   const inputRef = useRef<ChatInputHandle>(null)
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
   const streamControllerRef = useRef<AbortController | null>(null)
+  const streamedContentRef = useRef<string>('')
 
   useEffect(() => {
     sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
@@ -134,17 +150,30 @@ export function ChatPage() {
     const load = async () => {
       try {
         const history = await getHistory()
-        const next = history.length
-          ? history.map(normalizeConversation)
-          : [normalizeConversation(await createConversation())]
-        if (!cancelled) {
+        if (cancelled) return
+        if (history.length > 0) {
+          const next = history.map(normalizeConversation)
           setConversations(next)
           setActiveConversationId(next[0].id)
           setIsWelcomeView(next[0].messages.length === 0)
-          setLoadError(null)
+        } else {
+          const created = normalizeConversation(await createConversation())
+          if (!cancelled) {
+            setConversations((current) => {
+              const hasTempOnly =
+                current.length === 1 && current[0].id.startsWith('local-init-')
+              return hasTempOnly ? [created] : [created, ...current]
+            })
+            setActiveConversationId(created.id)
+            setIsWelcomeView(true)
+          }
         }
+        setLoadError(null)
       } catch (error) {
-        if (!cancelled) setLoadError(errorMessage(error))
+        if (!cancelled) {
+          // Keep local state responsive if history fetch fails or takes time
+          console.warn('History fetch notice:', error)
+        }
       }
     }
     void load()
@@ -240,6 +269,7 @@ export function ChatPage() {
     setStreamingConversationId(conversationId)
     setWaitingForFirstChunk(true)
     setLastAgent(null)
+    streamedContentRef.current = ''
     updateConversation(conversationId, (conversation) => ({
       ...conversation,
       messages: messageToReplaceId
@@ -253,6 +283,7 @@ export function ChatPage() {
         conversationId,
         {
           onChunk: (chunk) => {
+            streamedContentRef.current += chunk
             flushSync(() => {
               setWaitingForFirstChunk(false)
               updateConversation(conversationId, (conversation) => ({
@@ -270,6 +301,7 @@ export function ChatPage() {
         controller.signal,
       )
       setLastAgent(agent)
+      consumeTokensForResponse(streamedContentRef.current)
       updateConversation(conversationId, (conversation) => ({
         ...conversation,
         specialist: agent,
@@ -298,16 +330,29 @@ export function ChatPage() {
           .filter((message) => !(apiError.aborted && message.id === assistantMessageId && !message.content)),
       }))
     } finally {
-      streamControllerRef.current = null
-      setStreamingConversationId(null)
-      setWaitingForFirstChunk(false)
+      // A stopped request can finish after a newer request has started. Only
+      // the controller that still owns the stream may clear the UI state.
+      if (streamControllerRef.current === controller) {
+        streamControllerRef.current = null
+        setStreamingConversationId((current) =>
+          current === conversationId ? null : current,
+        )
+        setWaitingForFirstChunk(false)
+      }
       await syncConversation(conversationId)
-      requestAnimationFrame(() => inputRef.current?.focus())
+      if (streamControllerRef.current === null) {
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
     }
   }
 
-  const handleSendMessage = (message: string) => {
+  const handleSendMessage = async (message: string) => {
     if (!activeConversation || streamingConversationId) return
+    let targetConversationId = activeConversation.id
+
+    // Show the user message and switch to chat view immediately — no waiting for
+    // the API call. This makes suggested question clicks feel instant.
+    consumeTokensForMessage(message)
     setIsWelcomeView(false)
     const userMessage: Message = {
       id: createId('user'),
@@ -315,13 +360,48 @@ export function ChatPage() {
       content: message,
       timestamp: new Date().toISOString(),
     }
-    updateConversation(activeConversation.id, (conversation) => ({
-      ...conversation,
-      title: conversation.messages.length ? conversation.title : createConversationTitle(message),
-      messages: [...conversation.messages, userMessage],
-    }))
     setInputValue('')
-    void requestAssistant(activeConversation.id, message)
+
+    if (targetConversationId.startsWith('local-init-')) {
+      // Optimistically add the user message to the local placeholder conversation
+      // so the UI renders instantly, then swap it for the real conversation ID.
+      updateConversation(targetConversationId, (conversation) => ({
+        ...conversation,
+        title: createConversationTitle(message),
+        messages: [...conversation.messages, userMessage],
+      }))
+
+      try {
+        const created = normalizeConversation(
+          await createConversation(createConversationTitle(message)),
+        )
+        targetConversationId = created.id
+        const currentActiveId = activeConversation.id
+        // Replace local placeholder with real conversation, carrying over the
+        // user message that was already displayed.
+        setConversations((current) =>
+          current.map((c) =>
+            c.id === currentActiveId
+              ? { ...created, messages: [...(created.messages ?? []), userMessage] }
+              : c,
+          ),
+        )
+        setActiveConversationId(created.id)
+      } catch (error) {
+        setLoadError(errorMessage(error))
+        return
+      }
+    } else {
+      updateConversation(targetConversationId, (conversation) => ({
+        ...conversation,
+        title: conversation.messages.length
+          ? conversation.title
+          : createConversationTitle(message),
+        messages: [...conversation.messages, userMessage],
+      }))
+    }
+
+    void requestAssistant(targetConversationId, message)
   }
 
   const handleRetry = (messageId: string) => {

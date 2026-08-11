@@ -148,11 +148,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         ) : null}
 
         <div
-          className="rounded-xl p-1.5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
+          className="rounded-xl p-1.5"
           style={{
             background: 'var(--bg-container)',
             boxShadow: '0 8px 28px rgba(0, 0, 0, 0.24)',
-            outlineColor: 'var(--accent-main)',
           }}
         >
           <div className="flex items-end gap-1.5">

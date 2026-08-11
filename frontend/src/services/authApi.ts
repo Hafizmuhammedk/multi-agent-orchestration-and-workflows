@@ -1,0 +1,42 @@
+import api from './axios'
+
+export interface AuthResponseUser {
+  id: string
+  email: string
+  created_at: string
+}
+
+export async function registerApi(email: string, password: string): Promise<AuthResponseUser> {
+  const response = await api.post<AuthResponseUser>(
+    '/auth/register',
+    { email, password },
+    { withCredentials: true }
+  )
+  return response.data
+}
+
+export async function loginApi(email: string, password: string): Promise<AuthResponseUser> {
+  const response = await api.post<AuthResponseUser>(
+    '/auth/login',
+    { email, password },
+    { withCredentials: true }
+  )
+  return response.data
+}
+
+export async function logoutApi(): Promise<void> {
+  try {
+    await api.post('/auth/logout', {}, { withCredentials: true })
+  } catch {
+    // Ignore logout failures
+  }
+}
+
+export async function getMeApi(): Promise<AuthResponseUser | null> {
+  try {
+    const response = await api.get<AuthResponseUser>('/auth/me', { withCredentials: true })
+    return response.data
+  } catch {
+    return null
+  }
+}

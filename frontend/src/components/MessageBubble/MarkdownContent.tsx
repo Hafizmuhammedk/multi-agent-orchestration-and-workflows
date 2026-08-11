@@ -1,10 +1,17 @@
-import { isValidElement, type ReactNode } from 'react'
+import { isValidElement, type ElementType, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { TextReveal } from '@/components/unlumen-ui/text-reveal'
 import { CodeBlock } from './CodeBlock'
 
 interface MarkdownContentProps {
   content: string
+  /**
+   * When true, the message is still being streamed. TextReveal animation is
+   * skipped while streaming to prevent the blur-reveal from repeating on every
+   * incoming chunk. The animation plays once when the message is complete.
+   */
+  isStreaming?: boolean
 }
 
 interface MarkdownCodeElementProps {
@@ -18,13 +25,76 @@ function getCodeBlockDetails(children: ReactNode) {
   }
 
   const className = children.props.className ?? ''
-  const language = /language-([\w-]+)/.exec(className)?.[1] ?? 'text'
+  const language = /language-[\w-]+/.exec(className)?.[0]?.slice(9) ?? 'text'
   const code = String(children.props.children ?? '').replace(/\n$/, '')
 
   return { code, language }
 }
 
-export function MarkdownContent({ content }: MarkdownContentProps) {
+function AnimatedTextNode({
+  children,
+  as = 'span',
+  className = '',
+  splitBy = 'words',
+  isStreaming = false,
+}: {
+  children?: ReactNode
+  as?: ElementType
+  className?: string
+  splitBy?: 'words' | 'characters'
+  isStreaming?: boolean
+}) {
+  // While streaming: render plain text without animation to avoid the
+  // blur-reveal repeating on every incoming chunk.
+  if (isStreaming) {
+    const Tag = (typeof as === 'string' ? as : 'span') as keyof JSX.IntrinsicElements
+    return <Tag className={className as string}>{children}</Tag>
+  }
+
+  if (typeof children === 'string' && children.trim()) {
+    return (
+      <TextReveal
+        as={as}
+        className={className}
+        duration={0.35}
+        once={true}
+        triggerOnMount={true}
+        splitBy={splitBy}
+        staggerDelay={0.015}
+        text={children}
+      />
+    )
+  }
+
+  if (Array.isArray(children)) {
+    return (
+      <span className={className}>
+        {children.map((child, index) => {
+          if (typeof child === 'string' && child.trim()) {
+            return (
+              <TextReveal
+                as="span"
+                duration={0.35}
+                key={`${index}-${child.slice(0, 10)}`}
+                once={true}
+                triggerOnMount={true}
+                splitBy={splitBy}
+                staggerDelay={0.015}
+                text={child}
+              />
+            )
+          }
+          return child
+        })}
+      </span>
+    )
+  }
+
+  const Tag = (typeof as === 'string' ? as : 'span') as keyof JSX.IntrinsicElements
+  return <Tag className={className as string}>{children}</Tag>
+}
+
+export function MarkdownContent({ content, isStreaming = false }: MarkdownContentProps) {
   return (
     <div className="min-w-0 text-sm leading-7 text-on-surface sm:text-base">
       <ReactMarkdown
@@ -44,7 +114,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               className="my-4 pl-4 text-on-surface-variant"
               style={{ borderLeft: '2px solid rgba(124, 106, 244, 0.5)' }}
             >
-              {children}
+              <AnimatedTextNode as="div" isStreaming={isStreaming}>{children}</AnimatedTextNode>
             </blockquote>
           ),
           code: ({ children, className, ...props }) => (
@@ -61,19 +131,31 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
             </code>
           ),
           h1: ({ children }) => (
-            <h1 className="mb-3 mt-5 font-heading text-xl font-semibold text-on-surface first:mt-0">
+            <AnimatedTextNode
+              as="h1"
+              className="mb-3 mt-5 font-heading text-xl font-semibold text-on-surface first:mt-0"
+              isStreaming={isStreaming}
+            >
               {children}
-            </h1>
+            </AnimatedTextNode>
           ),
           h2: ({ children }) => (
-            <h2 className="mb-2 mt-5 font-heading text-lg font-semibold text-on-surface first:mt-0">
+            <AnimatedTextNode
+              as="h2"
+              className="mb-2 mt-5 font-heading text-lg font-semibold text-on-surface first:mt-0"
+              isStreaming={isStreaming}
+            >
               {children}
-            </h2>
+            </AnimatedTextNode>
           ),
           h3: ({ children }) => (
-            <h3 className="mb-2 mt-4 font-heading font-semibold text-on-surface first:mt-0">
+            <AnimatedTextNode
+              as="h3"
+              className="mb-2 mt-4 font-heading font-semibold text-on-surface first:mt-0"
+              isStreaming={isStreaming}
+            >
               {children}
-            </h3>
+            </AnimatedTextNode>
           ),
           hr: () => (
             <hr
@@ -81,23 +163,26 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               style={{ borderColor: 'rgba(30, 34, 64, 0.6)' }}
             />
           ),
-          li: ({ children }) => <li className="pl-1">{children}</li>,
+          li: ({ children }) => (
+            <li className="pl-1">
+              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+            </li>
+          ),
           ol: ({ children }) => (
             <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>
           ),
           p: ({ children }) => (
-            <p className="my-3 first:mt-0 last:mb-0">{children}</p>
+            <div className="my-3 first:mt-0 last:mb-0">
+              <AnimatedTextNode as="p" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+            </div>
           ),
           pre: ({ children }) => {
             const { code, language } = getCodeBlockDetails(children)
             return <CodeBlock code={code} language={language} />
           },
           strong: ({ children }) => (
-            <strong
-              className="font-semibold"
-              style={{ color: '#c4b5fd' }}
-            >
-              {children}
+            <strong className="font-semibold" style={{ color: '#c4b5fd' }}>
+              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
             </strong>
           ),
           table: ({ children }) => (
@@ -115,7 +200,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               className="px-3 py-2"
               style={{ borderTop: '1px solid rgba(30, 34, 64, 0.5)' }}
             >
-              {children}
+              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
             </td>
           ),
           th: ({ children }) => (
@@ -126,7 +211,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
                 color: '#a78bfa',
               }}
             >
-              {children}
+              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
             </th>
           ),
           ul: ({ children }) => (
@@ -140,3 +225,4 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
     </div>
   )
 }
+
