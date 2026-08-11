@@ -229,6 +229,55 @@ The health endpoint and API documentation remain accessible without the token.
 Do not commit the real token or expose it in browser source; a production proxy
 or server-side client should attach it.
 
+#### Browser accounts and Supabase Google login
+
+The backend supports first-party email/password accounts and Google login
+through Supabase Auth. Both paths create the same revocable backend session in
+a `Secure`, `HttpOnly`, `SameSite=Lax` cookie in production. Browser requests
+must enable credentials.
+
+```text
+POST /auth/register
+POST /auth/login
+POST /auth/google
+POST /auth/logout
+GET  /auth/me
+```
+
+`POST /auth/register` and `POST /auth/login` accept `email` and `password`.
+`POST /auth/google` accepts the access token from a completed Supabase session:
+
+```json
+{"access_token":"<supabase-session-access-token>"}
+```
+
+The backend validates the token with Supabase's verified-user endpoint, requires
+a linked Google identity, and maps the stable Supabase user ID to an immutable
+local owner. It does not trust a browser-supplied email or Google profile.
+
+To enable the exchange endpoint:
+
+1. Create a Google OAuth web client and add the Supabase project callback URL to
+   Google's authorized redirect URIs.
+2. Enable Google under Supabase Authentication providers and configure the
+   Google client ID and secret. Add the frontend callback URL to Supabase's
+   redirect allow list.
+3. Configure and restart the backend:
+
+   ```text
+   SUPABASE_AUTH_ENABLED=true
+   SUPABASE_URL=https://<project-ref>.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=<project-publishable-key>
+   SUPABASE_AUTH_TIMEOUT_SECONDS=10
+   ```
+
+   `SUPABASE_ANON_KEY` is accepted as a compatibility fallback for projects that
+   still use legacy anon keys. Never use the Supabase service-role key here.
+4. After `signInWithOAuth({ provider: "google" })` completes, send
+   `session.access_token`—not Google's `provider_token`—to `/auth/google` with
+   credentials enabled. On logout, sign out from Supabase and call
+   `/auth/logout` to revoke the backend session.
+
 ### PDF RAG safety and lifecycle
 
 - PDFs are size-limited and validated by extension and PDF signature.

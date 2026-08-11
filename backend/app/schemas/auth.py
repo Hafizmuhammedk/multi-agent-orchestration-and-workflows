@@ -11,6 +11,10 @@ EmailAddress = Annotated[
 ]
 LoginPassword = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=128)]
+SupabaseAccessToken = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=8192),
+]
 
 
 class RegisterRequest(BaseModel):
@@ -28,6 +32,10 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailAddress
     password: LoginPassword
+
+
+class GoogleLoginRequest(BaseModel):
+    access_token: SupabaseAccessToken
 
 
 class AuthUser(BaseModel):
