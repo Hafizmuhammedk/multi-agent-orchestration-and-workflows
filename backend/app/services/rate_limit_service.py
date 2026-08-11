@@ -21,8 +21,11 @@ def _positive_int(name: str, default: int) -> int:
 class RateLimitService:
     """Bound costly requests even when the optional shared cache is unavailable."""
 
-    def __init__(self) -> None:
-        self.requests_per_minute = _positive_int("RATE_LIMIT_PER_MINUTE", 60)
+    def __init__(self, requests_per_minute: int | None = None) -> None:
+        self.requests_per_minute = requests_per_minute or _positive_int(
+            "RATE_LIMIT_PER_MINUTE",
+            60,
+        )
         self._events: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
@@ -56,3 +59,6 @@ class RateLimitService:
 
 
 rate_limit_service = RateLimitService()
+auth_rate_limit_service = RateLimitService(
+    _positive_int("AUTH_RATE_LIMIT_PER_MINUTE", 10)
+)

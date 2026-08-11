@@ -66,6 +66,12 @@ Populate the repository-root `.env` through the deployment secret workflow.
 For the supplied Docker Compose deployment, configure:
 
 ```text
+APP_ENV=production
+API_AUTH_TOKEN=<strong-proxy-only-secret>
+IDENTITY_SIGNING_SECRET=<different-strong-proxy-only-secret>
+AUTH_SESSION_TTL_SECONDS=604800
+AUTH_RATE_LIMIT_PER_MINUTE=10
+CORS_ALLOWED_ORIGINS=https://<approved-frontend-domain>
 REDIS_HOST=host.docker.internal
 REDIS_PORT=6379
 REDIS_DB=0
@@ -81,6 +87,28 @@ REDIS_PASSWORD=<same-long-password-configured-in-redis.conf>
 Do not commit the populated `.env`. A normal single Redis server is not a Redis
 Cluster, so keep `REDIS_CLUSTER_MODE=false`.
 
+The backend also supports first-party email/password accounts. Passwords are
+stored as salted scrypt hashes, while revocable opaque sessions are stored only
+as SHA-256 token hashes. Production login sets a host-only `Secure`, `HttpOnly`,
+`SameSite=Lax` cookie. The frontend must call the API with credentials enabled;
+never copy `API_AUTH_TOKEN`, `IDENTITY_SIGNING_SECRET`, or a session token into
+a `VITE_*` variable or browser storage.
+
+Authentication endpoints:
+
+```text
+POST /auth/register
+POST /auth/login
+POST /auth/logout
+GET  /auth/me
+```
+
+`POST /auth/register` and `POST /auth/login` accept JSON containing `email` and
+`password`. Registration requires a password between 12 and 128 characters.
+The response contains the safe user record, not the session token. A valid
+account session automatically scopes conversation, chat, upload, rename, and
+deletion operations to that user's immutable backend user ID.
+
 ## 4. Start the backend
 
 ```bash
@@ -90,8 +118,10 @@ docker compose --env-file ../../../.env logs --tail=100 backend
 ```
 
 The Compose file binds the API to VM loopback on port `8000`. Put a VM-local TLS
-reverse proxy in front of it. The trusted proxy must attach the signed owner
-identity headers required by the production backend.
+reverse proxy in front of it. It must preserve cookies and the exact browser
+`Origin` header. Cookie-authenticated users do not need proxy identity headers.
+The existing trusted-proxy integration remains available for server-authenticated
+requests and must attach `X-API-Key`, `X-User-ID`, and `X-User-Signature`.
 
 ## 5. Validate
 

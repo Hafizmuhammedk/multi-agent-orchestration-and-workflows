@@ -41,6 +41,7 @@ from app.core.security import (
     set_current_owner,
     verify_identity_signature,
 )
+from app.schemas.auth import AuthUser, LoginRequest, RegisterRequest
 from app.schemas.chat import (
     Agent,
     ChatRequest,
@@ -53,6 +54,11 @@ from app.schemas.chat import (
     RagAskResponse,
     RagUploadResponse,
 )
+from app.services.auth_service import (
+    EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
+    auth_service,
+)
 from app.services.ai_service import (
     ai_service,
     iter_response_chunks,
@@ -60,7 +66,10 @@ from app.services.ai_service import (
 )
 from app.services.conversation_store import conversation_store
 from app.services.redis_service import redis_service
-from app.services.rate_limit_service import rate_limit_service
+from app.services.rate_limit_service import (
+    auth_rate_limit_service,
+    rate_limit_service,
+)
 
 logger = get_logger(__name__)
 ETHAN_RAG_AGENT = Agent(id="web-mentor", name="Ethan", role="PDF RAG Agent")
@@ -82,6 +91,11 @@ CORS_ALLOWED_ORIGINS = _configured_cors_origins or (
         "http://localhost:5175",
     ]
 )
+AUTH_COOKIE_SECURE = APP_ENV in {"production", "prod"}
+AUTH_SESSION_COOKIE = (
+    "__Host-mentrex_session" if AUTH_COOKIE_SECURE else "mentrex_session"
+)
+_AUTH_PUBLIC_PATHS = {"/auth/register", "/auth/login", "/auth/logout"}
 try:
     MAX_PDF_UPLOAD_BYTES = max(
         1024,
@@ -135,7 +149,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ALLOWED_ORIGINS,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[
         "Accept",
@@ -147,6 +161,13 @@ app.add_middleware(
         OWNER_SIGNATURE_HEADER,
     ],
 )
+
+
+def _origin_is_allowed(request: Request) -> bool:
+    origin = request.headers.get("Origin", "").rstrip("/")
+    request_origin = f"{request.url.scheme}://{request.url.netloc}".rstrip("/")
+    allowed_origins = {item.rstrip("/") for item in CORS_ALLOWED_ORIGINS}
+    return not origin or origin == request_origin or origin in allowed_origins
 
 
 @app.exception_handler(RequestValidationError)
@@ -164,37 +185,71 @@ async def safe_validation_error(
 
 @app.middleware("http")
 async def require_api_auth(request: Request, call_next):
-    """Authenticate the proxy and scope protected operations to one owner."""
+    """Authenticate an account session or the trusted proxy owner identity."""
     public_paths = {"/", "/ready", "/docs", "/redoc", "/openapi.json"}
-    protected = request.url.path not in public_paths and request.method != "OPTIONS"
-    if API_AUTH_TOKEN and protected:
-        bearer = request.headers.get("Authorization", "")
-        supplied = request.headers.get("X-API-Key", "")
-        if bearer.lower().startswith("bearer "):
-            supplied = bearer[7:].strip()
-        if not supplied or not secrets.compare_digest(supplied, API_AUTH_TOKEN):
-            return Response(status_code=status.HTTP_401_UNAUTHORIZED)
-    try:
-        owner_id = normalize_owner_id(request.headers.get(OWNER_ID_HEADER))
-    except ValueError:
-        return Response(status_code=status.HTTP_400_BAD_REQUEST)
-    if APP_ENV in {"production", "prod"} and protected:
-        if owner_id == "local" or not verify_identity_signature(
-            owner_id,
-            request.headers.get(OWNER_SIGNATURE_HEADER, ""),
-        ):
-            return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+    auth_public = request.url.path in _AUTH_PUBLIC_PATHS
+    protected = (
+        request.url.path not in public_paths
+        and not auth_public
+        and request.method != "OPTIONS"
+    )
+    if (
+        request.method not in {"GET", "HEAD", "OPTIONS"}
+        and (auth_public or request.cookies.get(AUTH_SESSION_COOKIE))
+        and not _origin_is_allowed(request)
+    ):
+        return Response(status_code=status.HTTP_403_FORBIDDEN)
 
-    if protected and request.method == "POST" and request.url.path in {
+    session_token = request.cookies.get(AUTH_SESSION_COOKIE)
+    session_user = None
+    if session_token:
+        session_user = await asyncio.to_thread(
+            auth_service.authenticate_session,
+            session_token,
+        )
+
+    if protected and session_user is not None:
+        owner_id = session_user.id
+    else:
+        if API_AUTH_TOKEN and protected:
+            bearer = request.headers.get("Authorization", "")
+            supplied = request.headers.get("X-API-Key", "")
+            if bearer.lower().startswith("bearer "):
+                supplied = bearer[7:].strip()
+            if not supplied or not secrets.compare_digest(supplied, API_AUTH_TOKEN):
+                return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+        try:
+            owner_id = normalize_owner_id(request.headers.get(OWNER_ID_HEADER))
+        except ValueError:
+            return Response(status_code=status.HTTP_400_BAD_REQUEST)
+        if APP_ENV in {"production", "prod"} and protected:
+            if owner_id == "local" or not verify_identity_signature(
+                owner_id,
+                request.headers.get(OWNER_SIGNATURE_HEADER, ""),
+            ):
+                return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+
+    auth_rate_limited = request.method == "POST" and request.url.path in {
+        "/auth/register",
+        "/auth/login",
+    }
+    chat_rate_limited = request.method == "POST" and request.url.path in {
         "/chat",
         "/chat/stream",
         "/rag/ask",
         "/rag/upload",
-    }:
+    }
+    if auth_rate_limited or chat_rate_limited:
         client_host = request.client.host if request.client else "unknown"
+        limiter = auth_rate_limit_service if auth_rate_limited else rate_limit_service
+        identity = (
+            f"auth:{request.url.path}:{client_host}"
+            if auth_rate_limited
+            else f"{owner_id}:{client_host}"
+        )
         allowed = await asyncio.to_thread(
-            rate_limit_service.allow,
-            f"{owner_id}:{client_host}",
+            limiter.allow,
+            identity,
         )
         if not allowed:
             return Response(
@@ -203,6 +258,7 @@ async def require_api_auth(request: Request, call_next):
             )
 
     request.state.owner_id = owner_id
+    request.state.auth_user = session_user
     owner_token = set_current_owner(owner_id)
     try:
         return await call_next(request)
@@ -234,6 +290,7 @@ async def startup() -> None:
                 "Required production integrations are not fully configured"
             )
     try:
+        await asyncio.to_thread(auth_service.initialize)
         await asyncio.to_thread(conversation_store.initialize)
         await asyncio.to_thread(get_agent_database)
     except Exception as exc:
@@ -260,6 +317,7 @@ async def shutdown() -> None:
             pass
     await asyncio.to_thread(flush_langfuse)
     await asyncio.to_thread(redis_service.close)
+    await asyncio.to_thread(auth_service.close)
     await asyncio.to_thread(conversation_store.close)
     await asyncio.to_thread(close_agent_database)
 
@@ -274,6 +332,7 @@ async def health() -> dict:
 async def readiness() -> dict:
     """Verify the durable database and required integration configuration."""
     database_ready = await asyncio.to_thread(conversation_store.check_health)
+    auth_ready = await asyncio.to_thread(auth_service.check_health)
     cache_ready = True
     if redis_service.required:
         cache_ready = await asyncio.to_thread(redis_service.check_health)
@@ -286,11 +345,93 @@ async def readiness() -> dict:
         "index_name",
     )
     configuration_ready = all(os.getenv(name, "").strip() for name in required_settings)
-    if not database_ready or not cache_ready or (
+    if not database_ready or not auth_ready or not cache_ready or (
         APP_ENV in {"production", "prod"} and not configuration_ready
     ):
         raise HTTPException(status_code=503, detail="Service is not ready")
     return {"status": "ready"}
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=AUTH_SESSION_COOKIE,
+        value=token,
+        max_age=auth_service.session_ttl_seconds,
+        path="/",
+        secure=AUTH_COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+def _clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=AUTH_SESSION_COOKIE,
+        path="/",
+        secure=AUTH_COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+
+@app.post(
+    "/auth/register",
+    response_model=AuthUser,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+)
+async def register_account(payload: RegisterRequest, response: Response) -> AuthUser:
+    """Create an account and begin a revocable browser session."""
+    try:
+        user = await asyncio.to_thread(auth_service.register, payload.email, payload.password)
+    except EmailAlreadyRegisteredError:
+        raise HTTPException(status_code=409, detail="Email is already registered") from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="A valid email address is required") from None
+    token = await asyncio.to_thread(auth_service.create_session, user.id)
+    _set_session_cookie(response, token)
+    return AuthUser(id=user.id, email=user.email, created_at=user.created_at)
+
+
+@app.post("/auth/login", response_model=AuthUser, tags=["Authentication"])
+async def login_account(payload: LoginRequest, response: Response) -> AuthUser:
+    """Verify credentials and rotate to a new server-side session."""
+    try:
+        user = await asyncio.to_thread(
+            auth_service.authenticate_credentials,
+            payload.email,
+            payload.password,
+        )
+    except InvalidCredentialsError:
+        raise HTTPException(status_code=401, detail="Invalid email or password") from None
+    token = await asyncio.to_thread(auth_service.create_session, user.id)
+    _set_session_cookie(response, token)
+    return AuthUser(id=user.id, email=user.email, created_at=user.created_at)
+
+
+@app.post(
+    "/auth/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Authentication"],
+)
+async def logout_account(request: Request, response: Response) -> None:
+    """Revoke the current server-side session and expire its cookie."""
+    await asyncio.to_thread(
+        auth_service.revoke_session,
+        request.cookies.get(AUTH_SESSION_COOKIE),
+    )
+    _clear_session_cookie(response)
+
+
+@app.get("/auth/me", response_model=AuthUser, tags=["Authentication"])
+async def authenticated_account(request: Request) -> AuthUser:
+    """Return the account represented by the current session cookie."""
+    user = getattr(request.state, "auth_user", None)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return AuthUser(id=user.id, email=user.email, created_at=user.created_at)
 
 
 def _safe_pdf_filename(filename: str | None) -> str:
