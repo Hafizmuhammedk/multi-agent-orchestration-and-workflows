@@ -14,13 +14,18 @@ services:
         required: false
 
     ports:
-        - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
     init: true
     restart: unless-stopped
 
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+    # The Gmail OAuth token remains owned by the deployment user on the host.
+    # Grant the non-root app process its host group so it can refresh the token.
+    group_add:
+      - "${GMAIL_TOKEN_HOST_GID:-1004}"
 
     healthcheck:
       test:
@@ -41,6 +46,7 @@ services:
     volumes:
       - backend_tmp:/app/tmp
       - backend_logs:/app/logs
+      - /opt/mentrex/backend/token.json:/app/token.json
 
 volumes:
   backend_tmp:
