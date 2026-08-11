@@ -48,6 +48,10 @@ class InvalidCredentialsError(ValueError):
     """Raised when an email/password pair is not valid."""
 
 
+class InvalidExternalIdentityError(ValueError):
+    """Raised when an external identity cannot be safely linked."""
+
+
 @dataclass(frozen=True)
 class AuthenticatedUser:
     id: str
@@ -169,6 +173,20 @@ class AuthService:
             Column("created_at", String(64), nullable=False),
             Column("expires_at", String(64), nullable=False, index=True),
         )
+        self._external_identities = Table(
+            "auth_external_identities",
+            self._metadata,
+            Column("provider", String(32), primary_key=True),
+            Column("subject", String(255), primary_key=True),
+            Column(
+                "user_id",
+                String(64),
+                ForeignKey("users.id", ondelete="CASCADE"),
+                nullable=False,
+                index=True,
+            ),
+            Column("created_at", String(64), nullable=False),
+        )
         self._dummy_password_hash = hash_password("not-a-real-user-password")
 
     def initialize(self) -> None:
@@ -244,6 +262,101 @@ class AuthService:
         if row is None or not password_valid or bool(row["disabled"]):
             raise InvalidCredentialsError("Invalid email or password")
         return self._user_from_row(row)
+
+    def authenticate_external_identity(
+        self,
+        provider: str,
+        subject: str,
+        email: str,
+        *,
+        email_is_authoritative: bool,
+    ) -> AuthenticatedUser:
+        """Resolve or create the local account for one verified provider identity."""
+        normalized_provider = provider.strip().casefold()
+        normalized_subject = subject.strip()
+        if (
+            not normalized_provider
+            or len(normalized_provider) > 32
+            or not normalized_provider.isascii()
+            or not normalized_subject
+            or len(normalized_subject) > 255
+            or not normalized_subject.isascii()
+        ):
+            raise InvalidExternalIdentityError("Invalid external identity")
+        normalized_email = normalize_email(email)
+
+        for _attempt in range(2):
+            try:
+                with self._lock, self._db.begin() as connection:
+                    identity_row = connection.execute(
+                        select(
+                            self._users.c.id,
+                            self._users.c.email,
+                            self._users.c.created_at,
+                            self._users.c.disabled,
+                        )
+                        .join(
+                            self._external_identities,
+                            self._external_identities.c.user_id == self._users.c.id,
+                        )
+                        .where(
+                            self._external_identities.c.provider
+                            == normalized_provider,
+                            self._external_identities.c.subject == normalized_subject,
+                        )
+                    ).mappings().first()
+                    if identity_row is not None:
+                        if bool(identity_row["disabled"]):
+                            raise InvalidExternalIdentityError(
+                                "External account is disabled"
+                            )
+                        return self._user_from_row(identity_row)
+
+                    if not email_is_authoritative:
+                        raise InvalidExternalIdentityError(
+                            "External email is not verified"
+                        )
+
+                    user_row = connection.execute(
+                        select(self._users).where(
+                            self._users.c.email == normalized_email
+                        )
+                    ).mappings().first()
+                    if user_row is not None:
+                        if bool(user_row["disabled"]):
+                            raise InvalidExternalIdentityError(
+                                "External account is disabled"
+                            )
+                        user = self._user_from_row(user_row)
+                    else:
+                        user = AuthenticatedUser(
+                            id=str(secrets.token_hex(16)),
+                            email=normalized_email,
+                            created_at=datetime.now(timezone.utc).isoformat(),
+                        )
+                        connection.execute(
+                            insert(self._users).values(
+                                id=user.id,
+                                email=user.email,
+                                password_hash=hash_password(secrets.token_urlsafe(32)),
+                                disabled=False,
+                                created_at=user.created_at,
+                            )
+                        )
+
+                    connection.execute(
+                        insert(self._external_identities).values(
+                            provider=normalized_provider,
+                            subject=normalized_subject,
+                            user_id=user.id,
+                            created_at=datetime.now(timezone.utc).isoformat(),
+                        )
+                    )
+                    return user
+            except IntegrityError:
+                # Another worker may have created the user or identity first.
+                continue
+        raise RuntimeError("External account could not be linked")
 
     def create_session(self, user_id: str) -> str:
         token = secrets.token_urlsafe(32)
@@ -324,6 +437,11 @@ class AuthService:
         with self._lock, self._db.begin() as connection:
             connection.execute(
                 delete(self._sessions).where(self._sessions.c.user_id == user_id)
+            )
+            connection.execute(
+                delete(self._external_identities).where(
+                    self._external_identities.c.user_id == user_id
+                )
             )
             connection.execute(delete(self._users).where(self._users.c.id == user_id))
 

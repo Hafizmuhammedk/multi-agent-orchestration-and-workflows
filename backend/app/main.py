@@ -41,7 +41,7 @@ from app.core.security import (
     set_current_owner,
     verify_identity_signature,
 )
-from app.schemas.auth import AuthUser, LoginRequest, RegisterRequest
+from app.schemas.auth import AuthUser, GoogleLoginRequest, LoginRequest, RegisterRequest
 from app.schemas.chat import (
     Agent,
     ChatRequest,
@@ -57,6 +57,7 @@ from app.schemas.chat import (
 from app.services.auth_service import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    InvalidExternalIdentityError,
     auth_service,
 )
 from app.services.ai_service import (
@@ -66,6 +67,11 @@ from app.services.ai_service import (
 )
 from app.services.conversation_store import conversation_store
 from app.services.redis_service import redis_service
+from app.services.supabase_auth_service import (
+    InvalidSupabaseCredentialError,
+    SupabaseLoginUnavailableError,
+    supabase_auth_service,
+)
 from app.services.rate_limit_service import (
     auth_rate_limit_service,
     rate_limit_service,
@@ -95,7 +101,12 @@ AUTH_COOKIE_SECURE = APP_ENV in {"production", "prod"}
 AUTH_SESSION_COOKIE = (
     "__Host-mentrex_session" if AUTH_COOKIE_SECURE else "mentrex_session"
 )
-_AUTH_PUBLIC_PATHS = {"/auth/register", "/auth/login", "/auth/logout"}
+_AUTH_PUBLIC_PATHS = {
+    "/auth/register",
+    "/auth/login",
+    "/auth/google",
+    "/auth/logout",
+}
 try:
     MAX_PDF_UPLOAD_BYTES = max(
         1024,
@@ -232,6 +243,7 @@ async def require_api_auth(request: Request, call_next):
     auth_rate_limited = request.method == "POST" and request.url.path in {
         "/auth/register",
         "/auth/login",
+        "/auth/google",
     }
     chat_rate_limited = request.method == "POST" and request.url.path in {
         "/chat",
@@ -274,6 +286,11 @@ async def startup() -> None:
     if APP_ENV in {"production", "prod"} and not IDENTITY_SIGNING_SECRET:
         raise RuntimeError(
             "IDENTITY_SIGNING_SECRET is required when APP_ENV=production"
+        )
+    if supabase_auth_service.enabled and not supabase_auth_service.configured:
+        raise RuntimeError(
+            "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required when "
+            "SUPABASE_AUTH_ENABLED=true"
         )
     if APP_ENV in {"production", "prod"}:
         required = (
@@ -406,6 +423,34 @@ async def login_account(payload: LoginRequest, response: Response) -> AuthUser:
         )
     except InvalidCredentialsError:
         raise HTTPException(status_code=401, detail="Invalid email or password") from None
+    token = await asyncio.to_thread(auth_service.create_session, user.id)
+    _set_session_cookie(response, token)
+    return AuthUser(id=user.id, email=user.email, created_at=user.created_at)
+
+
+@app.post("/auth/google", response_model=AuthUser, tags=["Authentication"])
+async def login_with_google(
+    payload: GoogleLoginRequest,
+    response: Response,
+) -> AuthUser:
+    """Exchange a verified Supabase Google session for a backend session."""
+    try:
+        identity = await asyncio.to_thread(
+            supabase_auth_service.verify_google_access_token,
+            payload.access_token,
+        )
+        user = await asyncio.to_thread(
+            auth_service.authenticate_external_identity,
+            "supabase",
+            identity.subject,
+            identity.email,
+            email_is_authoritative=identity.email_is_authoritative,
+        )
+    except (InvalidSupabaseCredentialError, InvalidExternalIdentityError, ValueError):
+        raise HTTPException(status_code=401, detail="Invalid Google login") from None
+    except SupabaseLoginUnavailableError:
+        raise HTTPException(status_code=503, detail="Google login is unavailable") from None
+
     token = await asyncio.to_thread(auth_service.create_session, user.id)
     _set_session_cookie(response, token)
     return AuthUser(id=user.id, email=user.email, created_at=user.created_at)

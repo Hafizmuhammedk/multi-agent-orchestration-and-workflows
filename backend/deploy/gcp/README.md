@@ -90,24 +90,32 @@ REDIS_PASSWORD=<same-long-password-configured-in-redis.conf>
 Do not commit the populated `.env`. A normal single Redis server is not a Redis
 Cluster, so keep `REDIS_CLUSTER_MODE=false`.
 
-The backend also supports first-party email/password accounts. Passwords are
-stored as salted scrypt hashes, while revocable opaque sessions are stored only
-as SHA-256 token hashes. Production login sets a host-only `Secure`, `HttpOnly`,
-`SameSite=Lax` cookie. The frontend must call the API with credentials enabled;
-never copy `API_AUTH_TOKEN`, `IDENTITY_SIGNING_SECRET`, or a session token into
-a `VITE_*` variable or browser storage.
+The backend supports first-party email/password accounts and optional Google
+login through Supabase Auth. Passwords are stored as salted scrypt hashes, while
+revocable opaque sessions are stored only as SHA-256 token hashes. Production
+login sets a host-only `Secure`, `HttpOnly`, `SameSite=Lax` cookie. The frontend
+must call the API with credentials enabled; never copy `API_AUTH_TOKEN`,
+`IDENTITY_SIGNING_SECRET`, or a backend session token into a `VITE_*` variable
+or browser storage.
 
 Authentication endpoints:
 
 ```text
 POST /auth/register
 POST /auth/login
+POST /auth/google
 POST /auth/logout
 GET  /auth/me
 ```
 
 `POST /auth/register` and `POST /auth/login` accept JSON containing `email` and
 `password`. Registration requires a password between 12 and 128 characters.
+When Google login is enabled, `POST /auth/google` accepts
+`{"access_token":"<supabase-session-access-token>"}` and exchanges a verified,
+Google-backed Supabase identity for the same backend session cookie. Configure
+`SUPABASE_AUTH_ENABLED=true`, `SUPABASE_URL`, and
+`SUPABASE_PUBLISHABLE_KEY`. A legacy `SUPABASE_ANON_KEY` is also accepted, but
+the service-role key must never be used for this endpoint.
 The response contains the safe user record, not the session token. A valid
 account session automatically scopes conversation, chat, upload, rename, and
 deletion operations to that user's immutable backend user ID.
