@@ -37,6 +37,10 @@ _ = load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 MODEL = os.getenv("model", "llama-3.3-70b-versatile")
 CONTACT_REQUEST_TO_EMAIL = os.getenv("CONTACT_REQUEST_TO_EMAIL", "").strip()
+GMAIL_TOKEN_PATH = (
+    os.getenv("GMAIL_TOKEN_PATH", "").strip()
+    or str(BACKEND_DIR / "token.json")
+)
 try:
     MODEL_TIMEOUT_SECONDS = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
 except ValueError:
@@ -101,7 +105,7 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
 
     gmail_tools = GmailTools(
         credentials_path=str(BACKEND_DIR / "credentials.json"),
-        token_path=str(BACKEND_DIR / "token.json"),
+        token_path=GMAIL_TOKEN_PATH,
         scopes=["https://www.googleapis.com/auth/gmail.compose"],
         send_email=True,
         add_instructions=False,
