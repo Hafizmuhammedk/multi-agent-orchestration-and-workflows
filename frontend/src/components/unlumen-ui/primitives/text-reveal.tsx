@@ -93,7 +93,6 @@ export function TextReveal({
       },
     },
   }
-
   // Non-string children: render with the target tag directly (no animation
   // possible without splitting).
   if (!rawText && children) {
@@ -104,7 +103,6 @@ export function TextReveal({
       </Tag>
     )
   }
-
   if (!rawText) return null
 
   const MotionTag = getMotionTag(as)
