@@ -1,9 +1,12 @@
 import { Plus, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { useTokens } from '../../contexts/TokenContext'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
 import type { ChatHistoryEntry } from './sidebar.types'
 import { SidebarSearch } from './SidebarSearch'
+import { UsageCard } from './UsageCard'
+import { UserAvatarPopover } from './UserAvatarPopover'
 
 const pinnedChatsSessionKey = 'ai-assistant-pinned-chats'
 const favoriteChatsSessionKey = 'ai-assistant-favorite-chats'
@@ -217,9 +220,23 @@ export function Sidebar({
         />
       </div>
 
-      <p className="shrink-0 border-t px-1 pt-3 text-[11px] leading-4" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-        PDF attachments are available from the message composer.
-      </p>
+      {/* Bottom section: Token usage + User avatar */}
+      <div className="shrink-0 flex flex-col gap-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+        <TokenUsageBar />
+        <UserAvatarPopover />
+      </div>
     </div>
+  )
+}
+
+function TokenUsageBar() {
+  const { tokensRemaining, maxTokens, tokensUsed, isDepleting } = useTokens()
+  return (
+    <UsageCard
+      isDepleting={isDepleting}
+      maxTokens={maxTokens}
+      tokensRemaining={tokensRemaining}
+      tokensUsed={tokensUsed}
+    />
   )
 }

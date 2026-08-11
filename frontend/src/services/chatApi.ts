@@ -140,7 +140,7 @@ export async function streamMessage(
   const connectionTimer = window.setTimeout(() => {
     timeoutMessage = 'The connection timed out. Please try again.'
     controller.abort()
-  }, 15_000)
+  }, 8_000)
   const abortFromCaller = () => controller.abort()
   signal?.addEventListener('abort', abortFromCaller, { once: true })
 
@@ -149,7 +149,7 @@ export async function streamMessage(
     responseTimer = window.setTimeout(() => {
       timeoutMessage = 'The response timed out. Please try again.'
       controller.abort()
-    }, 30_000)
+    }, 20_000)
   }
 
   try {

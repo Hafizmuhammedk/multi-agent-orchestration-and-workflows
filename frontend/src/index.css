@@ -354,6 +354,36 @@ textarea:focus-visible,
   100% { opacity: 1; transform: translateY(0); }
 }
 
+/* Login page entrance */
+@keyframes login-page-enter {
+  0%   { opacity: 0; transform: translateY(24px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Login logo glow pulse */
+@keyframes login-logo-pulse {
+  0%, 100% { box-shadow: 0 0 0 6px rgba(255,255,255,0.08), 0 0 20px rgba(255,255,255,0.15), 0 8px 32px rgba(0,0,0,0.4); }
+  50%       { box-shadow: 0 0 0 10px rgba(255,255,255,0.18), 0 0 35px rgba(255,255,255,0.3), 0 8px 32px rgba(0,0,0,0.4); }
+}
+
+/* Spinner */
+@keyframes login-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* User popover appear */
+@keyframes user-popover-up {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* User popover section expand */
+@keyframes user-popover-expand {
+  0%   { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
 /* Gold pulse blink — agent waiting/responding */
 @keyframes blink-gold {
   0%, 100% { opacity: 1; box-shadow: 0 0 5px var(--amber-glow), 0 0 10px var(--amber-glow); }
@@ -420,6 +450,10 @@ textarea:focus-visible,
 
 .page-enter {
   animation: page-slide-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.login-page-enter {
+  animation: login-page-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (max-width: 420px) {

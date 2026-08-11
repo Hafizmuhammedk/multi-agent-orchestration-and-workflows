@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
 import type { Agent, ChatMessage, RagUploadResponse } from '../../types/chat'
 import { MessageBubble, type MessageFeedback } from '../MessageBubble'
 import { SuggestedQuestions } from '../SuggestedQuestions'
 import { AgentWelcomeBanner } from './AgentWelcomeBanner'
+import { AIConversation } from '../smoothui'
 
 interface MessageListProps {
   conversationId: string
@@ -29,67 +29,66 @@ export function MessageList({
   onRegenerate,
   onSuggestedQuestion,
 }: MessageListProps) {
-  const bottomRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [conversationId, messages, isTyping])
+  // Calculate contentKey from message count, typing status, and total content length
+  const totalLength = messages.reduce((acc, msg) => acc + msg.content.length, 0)
+  const contentKey = `${conversationId}-${messages.length}-${isTyping ? 1 : 0}-${totalLength}`
 
   return (
     <div
-      className="h-full overflow-y-auto scroll-smooth px-3 py-4 sm:px-4 md:px-6"
+      className="h-full w-full relative min-h-0 flex-1 flex flex-col overflow-hidden"
       style={{
         background: 'var(--bg-base)',
         backgroundImage:
           'radial-gradient(ellipse 80% 35% at 50% 0%, var(--accent-bg) 0%, transparent 100%)',
       }}
     >
-      <div className="mx-auto flex min-h-full w-full max-w-[800px] flex-col">
-        {isWelcomeView ? (
-          <SuggestedQuestions onSelect={onSuggestedQuestion} />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {specialist ? (
-              <AgentWelcomeBanner
-                specialist={specialist}
-                uploadedPdf={uploadedPdf}
-              />
-            ) : null}
-
-            {messages.length === 0 && !isTyping ? (
-              <p
-                className="py-4 text-center text-xs"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                No messages yet. Ask a question to start the conversation!
-              </p>
-            ) : (
-              messages.map((message) => (
-                <MessageBubble
-                  content={message.content}
-                  key={message.id}
-                  onFeedback={
-                    onFeedback
-                      ? (feedback) => onFeedback(message.id, feedback)
-                      : undefined
-                  }
-                  attachments={message.attachments}
-                  onRegenerate={
-                    message.role === 'assistant' && message.error
-                      ? () => onRegenerate(message.id)
-                      : undefined
-                  }
-                  role={message.role}
-                  isStreaming={message.streaming}
-                  specialistName={message.agent?.name ?? specialistName}
-                  timestamp={message.timestamp}
+      <AIConversation className="flex-1 h-full w-full" contentKey={contentKey}>
+        <div className="mx-auto flex min-h-full w-full max-w-[840px] flex-col px-3 py-5 sm:px-6 gap-4">
+          {isWelcomeView ? (
+            <SuggestedQuestions onSelect={onSuggestedQuestion} />
+          ) : (
+            <div className="flex flex-col gap-4 pb-4">
+              {specialist ? (
+                <AgentWelcomeBanner
+                  specialist={specialist}
+                  uploadedPdf={uploadedPdf}
                 />
-              ))
-            )}
-          </div>
-        )}
-        <div aria-hidden="true" className="h-px" ref={bottomRef} />
-      </div>
+              ) : null}
+
+              {messages.length === 0 && !isTyping ? (
+                <p
+                  className="py-8 text-center text-xs tracking-wide"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  No messages yet. Ask a question to start the conversation!
+                </p>
+              ) : (
+                messages.map((message) => (
+                  <MessageBubble
+                    attachments={message.attachments}
+                    content={message.content}
+                    isStreaming={message.streaming}
+                    key={message.id}
+                    onFeedback={
+                      onFeedback
+                        ? (feedback) => onFeedback(message.id, feedback)
+                        : undefined
+                    }
+                    onRegenerate={
+                      message.role === 'assistant' && message.error
+                        ? () => onRegenerate(message.id)
+                        : undefined
+                    }
+                    role={message.role}
+                    specialistName={message.agent?.name ?? specialistName}
+                    timestamp={message.timestamp}
+                  />
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </AIConversation>
     </div>
   )
 }
