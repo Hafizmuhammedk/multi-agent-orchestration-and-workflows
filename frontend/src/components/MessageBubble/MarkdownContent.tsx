@@ -47,7 +47,7 @@ function AnimatedTextNode({
   // While streaming: render plain text without animation to avoid the
   // blur-reveal repeating on every incoming chunk.
   if (isStreaming) {
-    const Tag = (typeof as === 'string' ? as : 'span') as keyof JSX.IntrinsicElements
+    const Tag: ElementType = typeof as === 'string' ? as : 'span'
     return <Tag className={className as string}>{children}</Tag>
   }
 
@@ -90,7 +90,7 @@ function AnimatedTextNode({
     )
   }
 
-  const Tag = (typeof as === 'string' ? as : 'span') as keyof JSX.IntrinsicElements
+  const Tag: ElementType = typeof as === 'string' ? as : 'span'
   return <Tag className={className as string}>{children}</Tag>
 }
 

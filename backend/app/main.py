@@ -41,7 +41,13 @@ from app.core.security import (
     set_current_owner,
     verify_identity_signature,
 )
-from app.schemas.auth import AuthUser, GoogleLoginRequest, LoginRequest, RegisterRequest
+from app.schemas.auth import (
+    AuthConfig,
+    AuthUser,
+    GoogleLoginRequest,
+    LoginRequest,
+    RegisterRequest,
+)
 from app.schemas.chat import (
     Agent,
     ChatRequest,
@@ -98,6 +104,12 @@ CORS_ALLOWED_ORIGINS = _configured_cors_origins or (
     ]
 )
 AUTH_COOKIE_SECURE = APP_ENV in {"production", "prod"}
+_configured_cookie_samesite = os.getenv("AUTH_COOKIE_SAMESITE", "lax").strip().lower()
+AUTH_COOKIE_SAMESITE = (
+    _configured_cookie_samesite
+    if _configured_cookie_samesite in {"lax", "strict", "none"}
+    else "lax"
+)
 AUTH_SESSION_COOKIE = (
     "__Host-mentrex_session" if AUTH_COOKIE_SECURE else "mentrex_session"
 )
@@ -106,6 +118,7 @@ _AUTH_PUBLIC_PATHS = {
     "/auth/login",
     "/auth/google",
     "/auth/logout",
+    "/auth/config",
 }
 try:
     MAX_PDF_UPLOAD_BYTES = max(
@@ -281,6 +294,12 @@ async def require_api_auth(request: Request, call_next):
 async def startup() -> None:
     """Connect shared services and build the default session specialists."""
     logger.info("Starting FastAPI app and initializing AI service")
+    if _configured_cookie_samesite not in {"lax", "strict", "none"}:
+        raise RuntimeError("AUTH_COOKIE_SAMESITE must be lax, strict, or none")
+    if AUTH_COOKIE_SAMESITE == "none" and not AUTH_COOKIE_SECURE:
+        raise RuntimeError(
+            "AUTH_COOKIE_SAMESITE=none requires APP_ENV=production"
+        )
     if APP_ENV in {"production", "prod"} and not API_AUTH_TOKEN:
         raise RuntimeError("API_AUTH_TOKEN is required when APP_ENV=production")
     if APP_ENV in {"production", "prod"} and not IDENTITY_SIGNING_SECRET:
@@ -377,7 +396,7 @@ def _set_session_cookie(response: Response, token: str) -> None:
         path="/",
         secure=AUTH_COOKIE_SECURE,
         httponly=True,
-        samesite="lax",
+        samesite=AUTH_COOKIE_SAMESITE,
     )
     response.headers["Cache-Control"] = "no-store"
 
@@ -388,9 +407,22 @@ def _clear_session_cookie(response: Response) -> None:
         path="/",
         secure=AUTH_COOKIE_SECURE,
         httponly=True,
-        samesite="lax",
+        samesite=AUTH_COOKIE_SAMESITE,
     )
     response.headers["Cache-Control"] = "no-store"
+
+
+@app.get("/auth/config", response_model=AuthConfig, tags=["Authentication"])
+async def authentication_config() -> AuthConfig:
+    """Return only browser-safe authentication configuration."""
+    configured = supabase_auth_service.configured
+    return AuthConfig(
+        google_enabled=configured,
+        supabase_url=supabase_auth_service.url if configured else "",
+        supabase_publishable_key=(
+            supabase_auth_service.publishable_key if configured else ""
+        ),
+    )
 
 
 @app.post(

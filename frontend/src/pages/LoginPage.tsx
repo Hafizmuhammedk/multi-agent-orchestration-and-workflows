@@ -47,7 +47,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
-  const { login, loginWithGoogle } = useAuth()
+  const { authError, clearAuthError, login, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -57,9 +57,11 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
   const [mounted] = useState(true)
 
   const validateEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+  const displayedError = error ?? authError
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    clearAuthError()
     setError(null)
     if (!validateEmail(email)) {
       setError('Please enter a valid email address.')
@@ -72,20 +74,21 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
     setIsLoading(true)
     try {
       await login(email, password)
-    } catch {
-      setError('Sign in failed. Please try again.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Sign in failed. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
   const handleGoogle = async () => {
+    clearAuthError()
     setError(null)
     setIsGoogleLoading(true)
     try {
       await loginWithGoogle()
-    } catch {
-      setError('Google sign in failed. Please try again.')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Google sign in failed. Please try again.')
     } finally {
       setIsGoogleLoading(false)
     }
@@ -314,7 +317,7 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
           </div>
 
           {/* Error */}
-          {error && (
+          {displayedError && (
             <p
               style={{
                 fontSize: '0.8125rem',
@@ -326,7 +329,7 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
                 border: '1px solid rgba(239,68,68,0.2)',
               }}
             >
-              {error}
+              {displayedError}
             </p>
           )}
 

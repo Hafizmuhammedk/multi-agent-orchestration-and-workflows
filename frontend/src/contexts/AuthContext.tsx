@@ -1,8 +1,32 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import axios from 'axios'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
-import { loginApi, registerApi, logoutApi } from '../services/authApi'
+import {
+  getMeApi,
+  googleLoginApi,
+  loginApi,
+  logoutApi,
+  registerApi,
+  type AuthResponseUser,
+} from '../services/authApi'
+import { AUTH_REQUIRED_EVENT } from '../services/axios'
+import {
+  beginGoogleLogin,
+  clearGoogleLogin,
+  getPendingGoogleAccessToken,
+  hasPendingGoogleLogin,
+} from '../services/supabaseAuth'
 
 export interface UserProfile {
+  id: string
   name: string
   email: string
   avatar: string
@@ -12,14 +36,17 @@ export interface UserProfile {
 interface AuthState {
   user: UserProfile | null
   isAuthenticated: boolean
+  isLoading: boolean
+  authError: string | null
 }
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>
   register: (email: string, password: string) => Promise<void>
   loginWithGoogle: () => Promise<void>
-  logout: () => void
-  updateProfile: (data: Partial<Pick<UserProfile, 'name' | 'email'>>) => void
+  logout: () => Promise<void>
+  clearAuthError: () => void
+  updateProfile: (data: Partial<Pick<UserProfile, 'name'>>) => void
 }
 
 const AUTH_STORAGE_KEY = 'ai-assistant-auth-user'
@@ -27,159 +54,208 @@ const AUTH_STORAGE_KEY = 'ai-assistant-auth-user'
 function generateInitialsAvatar(name: string): string {
   const initials = name
     .split(' ')
-    .map((n) => n[0])
+    .map((part) => part[0])
     .join('')
     .toUpperCase()
     .slice(0, 2)
-  // Return a data URL for a generated avatar with initials
   const canvas = document.createElement('canvas')
   canvas.width = 96
   canvas.height = 96
-  const ctx = canvas.getContext('2d')!
+  const context = canvas.getContext('2d')
+  if (!context) return ''
   const colors = ['#C9A84C', '#a99583', '#63d28a', '#f2c45e', '#7c9ef5']
   const colorIndex = name.charCodeAt(0) % colors.length
-  ctx.fillStyle = '#131d30'
-  ctx.fillRect(0, 0, 96, 96)
-  ctx.fillStyle = colors[colorIndex]
-  ctx.font = 'bold 36px Inter, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(initials, 48, 48)
+  context.fillStyle = '#131d30'
+  context.fillRect(0, 0, 96, 96)
+  context.fillStyle = colors[colorIndex]
+  context.font = 'bold 36px Inter, sans-serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.fillText(initials, 48, 48)
   return canvas.toDataURL()
 }
 
-function loadStoredUser(): UserProfile | null {
+function readStoredProfile(): UserProfile | null {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as UserProfile) : null
+    if (!raw) return null
+    const profile = JSON.parse(raw) as Partial<UserProfile>
+    if (
+      typeof profile.id !== 'string' ||
+      typeof profile.name !== 'string' ||
+      typeof profile.email !== 'string' ||
+      typeof profile.avatar !== 'string' ||
+      (profile.provider !== 'email' && profile.provider !== 'google')
+    ) {
+      return null
+    }
+    return profile as UserProfile
   } catch {
     return null
   }
 }
 
-function saveUser(user: UserProfile) {
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user))
+function profileFromServer(
+  account: AuthResponseUser,
+  provider?: UserProfile['provider'],
+): UserProfile {
+  const stored = readStoredProfile()
+  if (stored?.id === account.id && stored.email === account.email) {
+    return { ...stored, provider: provider ?? stored.provider }
+  }
+  const name = account.email
+    .split('@')[0]
+    .replace(/[._-]/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase())
+  return {
+    id: account.id,
+    name,
+    email: account.email,
+    avatar: generateInitialsAvatar(name),
+    provider: provider ?? 'email',
+  }
 }
 
-function clearUser() {
-  localStorage.removeItem(AUTH_STORAGE_KEY)
+function authErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError<{ detail?: string | Array<{ msg?: string }> }>(error)) {
+    const detail = error.response?.data?.detail
+    if (typeof detail === 'string') return detail
+    if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') {
+      return detail[0].msg
+    }
+  }
+  return error instanceof Error && error.message ? error.message : fallback
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(loadStoredUser)
+  const [user, setUser] = useState<UserProfile | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const initializationStarted = useRef(false)
 
-  // Keep localStorage in sync when user changes
   useEffect(() => {
-    if (user) saveUser(user)
-    else clearUser()
-  }, [user])
+    if (isLoading) return
+    if (user) localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user))
+    else localStorage.removeItem(AUTH_STORAGE_KEY)
+  }, [isLoading, user])
+
+  useEffect(() => {
+    if (initializationStarted.current) return
+    initializationStarted.current = true
+
+    const initialize = async () => {
+      try {
+        if (hasPendingGoogleLogin()) {
+          const accessToken = await getPendingGoogleAccessToken()
+          if (!accessToken) throw new Error('Google sign-in could not be completed.')
+          const account = await googleLoginApi(accessToken)
+          await clearGoogleLogin()
+          setUser(profileFromServer(account, 'google'))
+        } else {
+          const account = await getMeApi()
+          setUser(account ? profileFromServer(account) : null)
+        }
+      } catch {
+        await clearGoogleLogin()
+        setUser(null)
+        setAuthError('Google sign-in could not be completed. Please try again.')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    void initialize()
+  }, [])
+
+  useEffect(() => {
+    const requireAuthentication = () => {
+      setUser(null)
+      setAuthError('Your session expired. Please sign in again.')
+      setIsLoading(false)
+    }
+    window.addEventListener(AUTH_REQUIRED_EVENT, requireAuthentication)
+    return () => window.removeEventListener(AUTH_REQUIRED_EVENT, requireAuthentication)
+  }, [])
 
   const login = useCallback(async (email: string, password: string): Promise<void> => {
+    setAuthError(null)
     try {
-      const data = await loginApi(email, password)
-      const namePart = data.email.split('@')[0]
-      const name = namePart
-        .replace(/[._-]/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-      const profile: UserProfile = {
-        name,
-        email: data.email,
-        avatar: generateInitialsAvatar(name),
-        provider: 'email',
-      }
-      setUser(profile)
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'string') {
-        throw new Error(detail)
-      } else if (Array.isArray(detail) && detail[0]?.msg) {
-        throw new Error(detail[0].msg)
-      }
-
-      // If backend call fails due to connection issue in offline mode, fall back
-      const namePart = email.split('@')[0]
-      const name = namePart
-        .replace(/[._-]/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-      const profile: UserProfile = {
-        name,
-        email,
-        avatar: generateInitialsAvatar(name),
-        provider: 'email',
-      }
-      setUser(profile)
+      const account = await loginApi(email, password)
+      setUser(profileFromServer(account, 'email'))
+    } catch (error) {
+      throw new Error(authErrorMessage(error, 'Login failed. Please try again.'), {
+        cause: error,
+      })
     }
   }, [])
 
   const register = useCallback(async (email: string, password: string): Promise<void> => {
+    setAuthError(null)
     try {
-      const data = await registerApi(email, password)
-      const namePart = data.email.split('@')[0]
-      const name = namePart
-        .replace(/[._-]/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-      const profile: UserProfile = {
-        name,
-        email: data.email,
-        avatar: generateInitialsAvatar(name),
-        provider: 'email',
-      }
-      setUser(profile)
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
-      if (typeof detail === 'string') {
-        throw new Error(detail)
-      } else if (Array.isArray(detail) && detail[0]?.msg) {
-        const msg = detail[0].msg
-        if (msg.includes('at least 12 characters')) {
-          throw new Error('Password must be at least 12 characters long.')
-        }
-        throw new Error(msg)
-      }
-      throw new Error(err?.message || 'Registration failed. Please try again.')
+      const account = await registerApi(email, password)
+      setUser(profileFromServer(account, 'email'))
+    } catch (error) {
+      const message = authErrorMessage(error, 'Registration failed. Please try again.')
+      throw new Error(
+        message.includes('at least 12 characters')
+          ? 'Password must be at least 12 characters long.'
+          : message,
+        { cause: error },
+      )
     }
   }, [])
 
   const loginWithGoogle = useCallback(async (): Promise<void> => {
-    // Simulated Google login — creates a mock Google user
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    const profile: UserProfile = {
-      name: 'Google User',
-      email: 'user@gmail.com',
-      avatar: generateInitialsAvatar('Google User'),
-      provider: 'google',
-    }
-    setUser(profile)
+    setAuthError(null)
+    await beginGoogleLogin()
   }, [])
 
-  const logout = useCallback(() => {
-    void logoutApi()
+  const logout = useCallback(async (): Promise<void> => {
     setUser(null)
+    setAuthError(null)
+    await Promise.allSettled([logoutApi(), clearGoogleLogin()])
   }, [])
 
-  const updateProfile = useCallback((data: Partial<Pick<UserProfile, 'name' | 'email'>>) => {
+  const clearAuthError = useCallback(() => setAuthError(null), [])
+
+  const updateProfile = useCallback((data: Partial<Pick<UserProfile, 'name'>>) => {
     setUser((current) => {
       if (!current) return current
-      const updated: UserProfile = {
+      const name = data.name?.trim() || current.name
+      return {
         ...current,
-        ...data,
-        avatar: data.name ? generateInitialsAvatar(data.name) : current.avatar,
+        name,
+        avatar: name === current.name ? current.avatar : generateInitialsAvatar(name),
       }
-      return updated
     })
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, register, loginWithGoogle, logout, updateProfile }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: Boolean(user),
+        isLoading,
+        authError,
+        login,
+        register,
+        loginWithGoogle,
+        logout,
+        clearAuthError,
+        updateProfile,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )
 }
 
+// Kept beside the provider so every auth consumer shares this single context.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
-  return ctx
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('useAuth must be used inside AuthProvider')
+  return context
 }

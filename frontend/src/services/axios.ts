@@ -12,13 +12,34 @@ const configuredBaseURL =
 // `//chat/stream` when callers append an absolute API path.
 const baseURL = configuredBaseURL.replace(/\/+$/, '')
 
-export default axios.create({
+export const AUTH_REQUIRED_EVENT = 'mentrex:auth-required'
+
+export function notifyAuthenticationRequired(): void {
+  window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+}
+
+const api = axios.create({
   baseURL,
   headers: {
     'Content-Type': 'application/json',
   },
   // 2-minute timeout — generous for PDF indexing
   timeout: 120_000,
-  // Don't send cookies so the preflight is simpler
-  withCredentials: false,
+  // Authentication is carried only by the backend's HttpOnly session cookie.
+  withCredentials: true,
 })
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const requestPath = error.config?.url ?? ''
+      if (!requestPath.startsWith('/auth/')) {
+        notifyAuthenticationRequired()
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
+export default api

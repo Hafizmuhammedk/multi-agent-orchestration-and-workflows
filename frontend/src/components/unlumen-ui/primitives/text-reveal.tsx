@@ -1,4 +1,4 @@
-import { motion, useInView } from 'framer-motion'
+import { motion, useInView, type Variants } from 'framer-motion'
 import { useRef, useState, useEffect, type ElementType, type ReactNode } from 'react'
 
 export interface TextRevealProps {
@@ -67,7 +67,7 @@ export function TextReveal({
 
   const rawText = text ?? (typeof children === 'string' ? children : '')
 
-  const containerVariants = {
+  const containerVariants: Variants = {
     hidden: { opacity: 1 },
     visible: {
       opacity: 1,
@@ -75,7 +75,7 @@ export function TextReveal({
     },
   }
 
-  const itemVariants = {
+  const itemVariants: Variants = {
     hidden: {
       opacity: 0,
       filter: 'blur(8px)',
@@ -96,7 +96,7 @@ export function TextReveal({
   // Non-string children: render with the target tag directly (no animation
   // possible without splitting).
   if (!rawText && children) {
-    const Tag = (typeof as === 'string' ? as : 'span') as keyof JSX.IntrinsicElements
+    const Tag: ElementType = typeof as === 'string' ? as : 'span'
     return (
       <Tag className={className as string} style={style}>
         {children}

@@ -1,5 +1,5 @@
 import axios from 'axios'
-import api from './axios'
+import api, { notifyAuthenticationRequired } from './axios'
 import { resolveSpecialist } from '../types/agent'
 import type {
   APIError,
@@ -165,11 +165,13 @@ export async function streamMessage(
         message,
         session_id: conversationId,
       }),
+      credentials: 'include',
       signal: controller.signal,
     })
     window.clearTimeout(connectionTimer)
 
     if (!response.ok) {
+      if (response.status === 401) notifyAuthenticationRequired()
       const errorBody = (await response.json().catch(() => null)) as
         | { detail?: string }
         | null

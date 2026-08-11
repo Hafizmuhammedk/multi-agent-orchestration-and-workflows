@@ -20,6 +20,9 @@ downloads/
 eggs/
 .eggs/
 lib/
+# Frontend source utilities are application code, not Python build output.
+!frontend/src/lib/
+!frontend/src/lib/utils.ts
 lib64/
 parts/
 sdist/
@@ -261,3 +264,4 @@ pnpm-debug.log*
 Thumbs.db
 *.json
 generate_token.py
+.vercel

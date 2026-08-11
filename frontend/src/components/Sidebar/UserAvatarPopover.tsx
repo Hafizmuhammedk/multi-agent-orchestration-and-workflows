@@ -35,7 +35,6 @@ export function UserAvatarPopover() {
   const [isOpen, setIsOpen] = useState(false)
   const [activeSection, setActiveSection] = useState<'profile' | null>(null)
   const [editName, setEditName] = useState(user?.name ?? '')
-  const [editEmail, setEditEmail] = useState(user?.email ?? '')
   const containerRef = useRef<HTMLDivElement>(null)
 
   // Close on outside click
@@ -51,20 +50,13 @@ export function UserAvatarPopover() {
     return () => document.removeEventListener('mousedown', handler)
   }, [isOpen])
 
-  // Sync edit fields when user changes
-  useEffect(() => {
-    setEditName(user?.name ?? '')
-    setEditEmail(user?.email ?? '')
-  }, [user])
-
   if (!user) return null
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault()
     const trimmedName = editName.trim()
-    const trimmedEmail = editEmail.trim()
     if (trimmedName) {
-      updateProfile({ name: trimmedName, email: trimmedEmail || user.email })
+      updateProfile({ name: trimmedName })
     }
     setActiveSection(null)
     setIsOpen(false)
@@ -73,7 +65,7 @@ export function UserAvatarPopover() {
   const handleSignOut = () => {
     setIsOpen(false)
     setActiveSection(null)
-    logout()
+    void logout()
   }
 
   return (
@@ -204,10 +196,10 @@ export function UserAvatarPopover() {
                   Email
                 </label>
                 <input
-                  onChange={(e) => setEditEmail(e.target.value)}
-                  placeholder="Your email"
+                  aria-readonly="true"
+                  readOnly
                   type="email"
-                  value={editEmail}
+                  value={user.email}
                   style={{
                     padding: '0.5rem 0.625rem',
                     borderRadius: '0.5rem',
@@ -220,8 +212,6 @@ export function UserAvatarPopover() {
                     boxSizing: 'border-box',
                     transition: 'border-color 0.15s',
                   }}
-                  onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-main)' }}
-                  onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)' }}
                 />
               </div>
               <button
@@ -278,6 +268,7 @@ export function UserAvatarPopover() {
       <button
         id="user-avatar-trigger-btn"
         onClick={() => {
+          if (!isOpen) setEditName(user.name)
           setIsOpen((v) => !v)
           if (isOpen) setActiveSection(null)
         }}

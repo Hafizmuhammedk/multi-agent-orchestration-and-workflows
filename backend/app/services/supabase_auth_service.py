@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from dataclasses import dataclass
@@ -63,7 +64,29 @@ class SupabaseAuthService:
             and len(self.publishable_key) <= 4096
             and self.publishable_key.isascii()
             and not any(character.isspace() for character in self.publishable_key)
+            and self._is_browser_safe_key(self.publishable_key)
         )
+
+    @staticmethod
+    def _is_browser_safe_key(key: str) -> bool:
+        """Reject Supabase server credentials before they can reach the browser."""
+        if key.startswith("sb_publishable_"):
+            return True
+        if key.startswith("sb_secret_"):
+            return False
+        parts = key.split(".")
+        if len(parts) != 3:
+            return False
+        try:
+            payload_segment = parts[1] + "=" * (-len(parts[1]) % 4)
+            payload = json.loads(
+                base64.urlsafe_b64decode(payload_segment.encode("ascii")).decode(
+                    "utf-8"
+                )
+            )
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            return False
+        return isinstance(payload, dict) and payload.get("role") == "anon"
 
     @staticmethod
     def _is_google_user(payload: dict) -> bool:

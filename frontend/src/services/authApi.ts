@@ -6,6 +6,17 @@ export interface AuthResponseUser {
   created_at: string
 }
 
+export interface AuthConfigResponse {
+  google_enabled: boolean
+  supabase_url: string
+  supabase_publishable_key: string
+}
+
+export async function getAuthConfigApi(): Promise<AuthConfigResponse> {
+  const response = await api.get<AuthConfigResponse>('/auth/config')
+  return response.data
+}
+
 export async function registerApi(email: string, password: string): Promise<AuthResponseUser> {
   const response = await api.post<AuthResponseUser>(
     '/auth/register',
@@ -20,6 +31,15 @@ export async function loginApi(email: string, password: string): Promise<AuthRes
     '/auth/login',
     { email, password },
     { withCredentials: true }
+  )
+  return response.data
+}
+
+export async function googleLoginApi(accessToken: string): Promise<AuthResponseUser> {
+  const response = await api.post<AuthResponseUser>(
+    '/auth/google',
+    { access_token: accessToken },
+    { withCredentials: true },
   )
   return response.data
 }
