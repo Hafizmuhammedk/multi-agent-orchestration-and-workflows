@@ -4,6 +4,9 @@ This deployment runs the backend in Docker on a Compute Engine VM and connects
 to a Redis server installed on that same VM. Redis is used only as a cache;
 PostgreSQL remains the durable source of truth.
 
+For the maintained HTTPS, Nginx trusted-proxy, GCP firewall, CORS, and Vercel
+handoff, see [HTTPS_AND_VERCEL_RUNBOOK.md](HTTPS_AND_VERCEL_RUNBOOK.md).
+
 ## 1. Install Redis on the VM
 
 ```bash

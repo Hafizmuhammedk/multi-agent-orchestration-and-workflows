@@ -14,7 +14,7 @@ services:
         required: false
 
     ports:
-        - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
     init: true
     restart: unless-stopped
@@ -41,6 +41,7 @@ services:
     volumes:
       - backend_tmp:/app/tmp
       - backend_logs:/app/logs
+      - /opt/mentrex/backend/token.json:/app/token.json:ro
 
 volumes:
   backend_tmp:

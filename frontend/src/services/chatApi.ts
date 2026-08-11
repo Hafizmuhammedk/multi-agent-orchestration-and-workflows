@@ -153,7 +153,7 @@ export async function streamMessage(
   }
 
   try {
-    const baseURL = api.defaults.baseURL ?? ''
+    const baseURL = (api.defaults.baseURL ?? '').replace(/\/+$/, '')
     const response = await fetch(`${baseURL}/chat/stream`, {
       method: 'POST',
       headers: {
