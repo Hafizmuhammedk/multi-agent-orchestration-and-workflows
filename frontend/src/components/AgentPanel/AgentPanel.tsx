@@ -1,4 +1,5 @@
 import { FileUp, X } from 'lucide-react'
+import { memo } from 'react'
 import type { AgentActivity, LiveAgent, RoutingPhase } from '../../types/agent'
 
 interface AgentPanelProps {
@@ -17,7 +18,7 @@ const responsibilities: Record<string, string> = {
   'web-mentor': 'Answers questions from uploaded PDFs',
 }
 
-export function AgentPanel({ agents, activeAgentId, phase, isEthanUploading = false, visibleAgentIds, onClose }: AgentPanelProps) {
+export const AgentPanel = memo(function AgentPanel({ agents, activeAgentId, phase, isEthanUploading = false, visibleAgentIds, onClose }: AgentPanelProps) {
   const agent = agents.find(({ id }) => id === activeAgentId)
     ?? agents.find(({ id }) => !visibleAgentIds || visibleAgentIds.includes(id))
   const isResponding = phase === 'responding' || phase === 'thinking' || phase === 'analyzing'
@@ -39,7 +40,7 @@ export function AgentPanel({ agents, activeAgentId, phase, isEthanUploading = fa
         </div>
       ) : null}
       {agent ? (
-        <article className="mt-3 rounded-lg p-4" style={{ background: 'var(--bg-container)' }}>
+        <article key={agent.id} className="agent-panel-card mt-3 rounded-lg p-4" style={{ background: 'var(--bg-container)' }}>
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg font-semibold" style={{ background: 'var(--accent-bg)', color: 'var(--accent-bright)' }}>{agent.initial}</div>
             <div className="min-w-0 flex-1">
@@ -56,4 +57,4 @@ export function AgentPanel({ agents, activeAgentId, phase, isEthanUploading = fa
       ) : null}
     </div>
   )
-}
+})

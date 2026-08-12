@@ -9,21 +9,22 @@ interface StoredTokenState {
   maxTokens: number
 }
 
-function getTodayDateString(): string {
+function get12HourDateString(): string {
   const date = new Date()
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const period = Math.floor(date.getHours() / 12)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}-${period}`
 }
 
 function loadInitialTokenState(defaultMax: number): StoredTokenState {
-  const today = getTodayDateString()
+  const currentKey = get12HourDateString()
   try {
     const raw = localStorage.getItem(TOKEN_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StoredTokenState>
-      if (parsed.lastResetDate === today) {
+      if (parsed.lastResetDate === currentKey) {
         return {
           tokensUsed: typeof parsed.tokensUsed === 'number' ? Math.max(0, parsed.tokensUsed) : 0,
-          lastResetDate: today,
+          lastResetDate: currentKey,
           maxTokens: typeof parsed.maxTokens === 'number' ? parsed.maxTokens : defaultMax,
         }
       }
@@ -34,7 +35,7 @@ function loadInitialTokenState(defaultMax: number): StoredTokenState {
 
   return {
     tokensUsed: 0,
-    lastResetDate: today,
+    lastResetDate: currentKey,
     maxTokens: defaultMax,
   }
 }
@@ -44,14 +45,14 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
     loadInitialTokenState(maxDailyTokens),
   )
 
-  // Check for midnight rollover
+  // Check for 12-hour rollover
   const checkDailyReset = useCallback(() => {
-    const today = getTodayDateString()
+    const currentKey = get12HourDateString()
     setTokenState((current) => {
-      if (current.lastResetDate !== today) {
+      if (current.lastResetDate !== currentKey) {
         const newState = {
           tokensUsed: 0,
-          lastResetDate: today,
+          lastResetDate: currentKey,
           maxTokens: current.maxTokens || maxDailyTokens,
         }
         try {
@@ -65,9 +66,9 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
     })
   }, [maxDailyTokens])
 
-  // Periodically check if midnight has passed (e.g. every minute)
+  // Periodically check if 12-hour window has passed
   useEffect(() => {
-    const interval = setInterval(checkDailyReset, 60000)
+    const interval = setInterval(checkDailyReset, 10000)
     return () => clearInterval(interval)
   }, [checkDailyReset])
 
@@ -75,14 +76,14 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
     if (!count || count <= 0) return
 
     setTokenState((current) => {
-      const today = getTodayDateString()
-      const isNewDay = current.lastResetDate !== today
-      const currentUsed = isNewDay ? 0 : current.tokensUsed
+      const currentKey = get12HourDateString()
+      const isNewPeriod = current.lastResetDate !== currentKey
+      const currentUsed = isNewPeriod ? 0 : current.tokensUsed
       const newUsed = Math.min(current.maxTokens, currentUsed + count)
 
       const updated = {
         tokensUsed: newUsed,
-        lastResetDate: today,
+        lastResetDate: currentKey,
         maxTokens: current.maxTokens,
       }
 
@@ -97,10 +98,10 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
   }, [])
 
   const resetTokens = useCallback(() => {
-    const today = getTodayDateString()
+    const currentKey = get12HourDateString()
     const resetState = {
       tokensUsed: 0,
-      lastResetDate: today,
+      lastResetDate: currentKey,
       maxTokens: maxDailyTokens,
     }
     try {
@@ -125,3 +126,4 @@ export function useTokenTracker(maxDailyTokens = DEFAULT_MAX_DAILY_TOKENS) {
     resetTokens,
   }
 }
+

@@ -139,7 +139,7 @@ export function ChatHeader({
 
         <div className="min-w-0">
           <p
-            className="truncate font-heading text-sm font-bold leading-tight sm:text-base"
+            className="truncate font-sans text-sm font-semibold leading-tight sm:text-base"
             style={{ color: 'var(--text-primary)' }}
           >
             AI Assistant

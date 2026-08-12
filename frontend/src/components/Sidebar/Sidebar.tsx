@@ -133,7 +133,7 @@ export function Sidebar({
             <AIBrainIcon size={20} style={{ color: 'var(--brand-icon)' }} />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-heading text-xl font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="truncate font-sans text-lg font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               AI Assistant
             </h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -214,7 +214,6 @@ export function Sidebar({
           onPinToggle={(chatId) =>
             toggleStoredChatId(chatId, pinnedChatsSessionKey, setPinnedChatIds)
           }
-          pinnedChatIds={pinnedChatIds}
           renameValue={renameValue}
           renamingChatId={renamingChatId}
         />
@@ -230,11 +229,12 @@ export function Sidebar({
 }
 
 function TokenUsageBar() {
-  const { tokensRemaining, maxTokens, tokensUsed, isDepleting } = useTokens()
+  const { tokensRemaining, maxTokens, tokensUsed, isDepleting, resetCountdown } = useTokens()
   return (
     <UsageCard
       isDepleting={isDepleting}
       maxTokens={maxTokens}
+      resetCountdown={resetCountdown}
       tokensRemaining={tokensRemaining}
       tokensUsed={tokensUsed}
     />

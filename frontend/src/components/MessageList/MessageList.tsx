@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import type { Agent, ChatMessage, RagUploadResponse } from '../../types/chat'
 import { MessageBubble, type MessageFeedback } from '../MessageBubble'
 import { SuggestedQuestions } from '../SuggestedQuestions'
@@ -14,6 +15,7 @@ interface MessageListProps {
   isTyping: boolean
   onFeedback?: (messageId: string, feedback: MessageFeedback | null) => void
   onRegenerate: (messageId: string) => void
+  onRevealComplete: (messageId: string) => void
   onSuggestedQuestion: (question: string) => void
 }
 
@@ -27,11 +29,16 @@ export function MessageList({
   isTyping,
   onFeedback,
   onRegenerate,
+  onRevealComplete,
   onSuggestedQuestion,
 }: MessageListProps) {
+  const handleRevealComplete = useCallback((messageId: string) => {
+    onRevealComplete(messageId)
+  }, [onRevealComplete])
   // Calculate contentKey from message count, typing status, and total content length
   const totalLength = messages.reduce((acc, msg) => acc + msg.content.length, 0)
   const contentKey = `${conversationId}-${messages.length}-${isTyping ? 1 : 0}-${totalLength}`
+  const firstAssistantMessageId = messages.find((message) => message.role === 'assistant')?.id
 
   return (
     <div
@@ -67,8 +74,11 @@ export function MessageList({
                   <MessageBubble
                     attachments={message.attachments}
                     content={message.content}
+                    hasRevealed={message.hasRevealed}
                     isStreaming={message.streaming}
+                    isRevealEligible={message.id === firstAssistantMessageId}
                     key={message.id}
+                    messageId={message.id}
                     onFeedback={
                       onFeedback
                         ? (feedback) => onFeedback(message.id, feedback)
@@ -79,6 +89,7 @@ export function MessageList({
                         ? () => onRegenerate(message.id)
                         : undefined
                     }
+                    onRevealComplete={handleRevealComplete}
                     role={message.role}
                     specialistName={message.agent?.name ?? specialistName}
                     timestamp={message.timestamp}

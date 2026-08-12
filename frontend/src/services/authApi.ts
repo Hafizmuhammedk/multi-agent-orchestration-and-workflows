@@ -1,3 +1,4 @@
+import axios from 'axios'
 import api from './axios'
 
 export interface AuthResponseUser {
@@ -56,7 +57,10 @@ export async function getMeApi(): Promise<AuthResponseUser | null> {
   try {
     const response = await api.get<AuthResponseUser>('/auth/me', { withCredentials: true })
     return response.data
-  } catch {
-    return null
+  } catch (error) {
+    // A real unauthenticated response ends the session. Network and temporary
+    // server failures must not be mistaken for Logout during a page refresh.
+    if (axios.isAxiosError(error) && error.response?.status === 401) return null
+    throw error
   }
 }

@@ -1,5 +1,5 @@
 import { FileText, Image } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions, type MessageFeedback } from './MessageActions'
 import SiriOrb from '../smoothui/SiriOrb'
@@ -25,50 +25,78 @@ function formatFileSize(bytes?: number): string {
 export interface MessageBubbleProps {
   attachments?: UploadedAttachment[]
   content: string
+  hasRevealed?: boolean
   isStreaming?: boolean
+  isRevealEligible?: boolean
+  messageId: string
   role: MessageRole
   specialistName?: string
   timestamp?: string
   onFeedback?: (feedback: MessageFeedback | null) => void
   onRegenerate?: () => void
+  onRevealComplete?: (messageId: string) => void
 }
 
 /**
- * StreamingContent renders assistant message text.
- * During streaming, MarkdownContent renders plain text (no animation).
- * Once streaming completes, isStreaming=false triggers the TextReveal
- * blur-reveal animation once for the final, complete message.
+ * A completed response has one rendering path: normal Markdown or TextReveal.
+ * Stream chunks are intentionally not rendered here.
  */
-function StreamingContent({
+function ResponseContent({
   content,
-  isStreaming,
+  shouldReveal,
 }: {
   content: string
-  isStreaming: boolean
+  shouldReveal: boolean
 }) {
   return (
     <div className="text-sm leading-relaxed">
-      <MarkdownContent content={content} isStreaming={isStreaming} />
+      <MarkdownContent content={content} shouldReveal={shouldReveal} />
     </div>
   )
 }
 
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
   attachments = [],
   content,
+  hasRevealed = true,
   isStreaming = false,
+  isRevealEligible = false,
+  messageId,
   role,
   specialistName = 'AI Assistant',
   timestamp,
   onFeedback,
   onRegenerate,
+  onRevealComplete,
 }: MessageBubbleProps) {
   const [isVisible, setIsVisible] = useState(false)
   const displayTime = formatMessageTime(timestamp)
+  const shouldReveal =
+    role === 'assistant' &&
+    isRevealEligible &&
+    Boolean(content) &&
+    !isStreaming &&
+    !hasRevealed
 
   useEffect(() => {
-    requestAnimationFrame(() => setIsVisible(true))
-  }, [])
+    if (role === 'assistant') return
+    const frame = requestAnimationFrame(() => setIsVisible(true))
+    return () => cancelAnimationFrame(frame)
+  }, [role])
+
+  useEffect(() => {
+    if (!shouldReveal) return
+
+    // TextReveal animates words with a 15ms stagger and a 350ms duration.
+    const wordCount = content.trim().split(/\s+/).filter(Boolean).length
+    const timeout = window.setTimeout(
+      () => onRevealComplete?.(messageId),
+      350 + Math.max(0, wordCount - 1) * 15,
+    )
+    return () => {
+      window.clearTimeout(timeout)
+    }
+  }, [content, messageId, onRevealComplete, shouldReveal])
 
   const hasAttachments = attachments.length > 0
   const attachmentList = hasAttachments ? (
@@ -138,9 +166,8 @@ export function MessageBubble({
       aria-busy={isStreaming}
       className="flex w-full flex-col items-start my-2"
       style={{
-        opacity: isVisible ? 1 : 0,
-        transform: isVisible ? 'translateY(0)' : 'translateY(8px)',
-        transition: 'opacity 0.32s cubic-bezier(.23,1,.32,1), transform 0.32s cubic-bezier(.23,1,.32,1)',
+        opacity: 1,
+        transform: 'none',
       }}
     >
       {/* AI Specialist Header Row */}
@@ -173,11 +200,12 @@ export function MessageBubble({
         }}
       >
         {attachmentList}
-        {content ? (
-          <>
-            <StreamingContent content={content} isStreaming={isStreaming} />
-            {isStreaming && <span className="streaming-cursor" aria-hidden="true" />}
-          </>
+        {isStreaming ? (
+          <div className="py-1">
+            <AILoader label="Thinking" showElapsed variant="dots" />
+          </div>
+        ) : content ? (
+          <ResponseContent content={content} shouldReveal={shouldReveal} />
         ) : (
           <div className="py-1">
             <AILoader label="Thinking" showElapsed variant="dots" />
@@ -196,4 +224,4 @@ export function MessageBubble({
       </div>
     </article>
   )
-}
+})
