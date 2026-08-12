@@ -20,12 +20,14 @@ export interface ChatLayoutProps {
   sidebarToggleRef?: RefObject<HTMLButtonElement | null>
 }
 
+const EASE_CURVE = [0.76, 0, 0.24, 1] as const
+
 const MENU_SLIDE_ANIMATION = {
   initial: { x: 'calc(-100% - 100px)' },
-  enter: { x: '0', transition: { duration: 0.8, ease: [0.76, 0, 0.24, 1] } },
+  enter: { x: '0', transition: { duration: 0.8, ease: EASE_CURVE } },
   exit: {
     x: 'calc(-100% - 100px)',
-    transition: { duration: 0.8, ease: [0.76, 0, 0.24, 1] },
+    transition: { duration: 0.8, ease: EASE_CURVE },
   },
 }
 
@@ -47,11 +49,11 @@ function SidebarCurve() {
     initial: { d: initialPath },
     enter: {
       d: targetPath,
-      transition: { duration: 0.8, ease: [0.76, 0, 0.24, 1] },
+      transition: { duration: 0.8, ease: EASE_CURVE },
     },
     exit: {
       d: initialPath,
-      transition: { duration: 0.8, ease: [0.76, 0, 0.24, 1] },
+      transition: { duration: 0.8, ease: EASE_CURVE },
     },
   }
 
