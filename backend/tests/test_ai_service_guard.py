@@ -230,6 +230,7 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
             "abc",
             WORD_CHUNK_RESPONSE,
             AGENTS_BY_NAME["Simon"],
+            "local",
         )
 
     @patch("app.services.ai_service.direct_airtable_course_response", return_value=None)

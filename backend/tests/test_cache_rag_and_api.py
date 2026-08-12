@@ -27,9 +27,69 @@ from app.services.ai_service import (
     _is_cacheable_response,
 )
 from app.services.conversation_store import conversation_store
+from app.services.redis_service import redis_service
 
 
 class CacheIsolationTests(unittest.TestCase):
+    def test_cache_key_is_scoped_to_authenticated_owner(self):
+        first = _cache_key(
+            "Which course fits this goal?",
+            "shared-session",
+            "context",
+            owner_id="user-a",
+        )
+        second = _cache_key(
+            "Which course fits this goal?",
+            "shared-session",
+            "context",
+            owner_id="user-b",
+        )
+
+        self.assertNotEqual(first, second)
+        self.assertNotIn("user-a", first)
+        self.assertNotIn("user-b", second)
+
+    def test_cache_hit_returns_only_the_authenticated_owners_response(self):
+        service = AIService()
+        service.get_document_revision = lambda _session_id: 0
+        alex = AGENTS_BY_NAME["Alex"]
+        entries = {}
+
+        def store(key, value, ttl_seconds=None):
+            entries[key] = value
+
+        with patch.object(redis_service, "set_json", side_effect=store), patch.object(
+            redis_service,
+            "get_json",
+            side_effect=lambda key: entries.get(key),
+        ):
+            service.set_cached_response(
+                "Which course fits this goal?",
+                "shared-session",
+                "context",
+                "User A answer",
+                alex,
+                "user-a",
+            )
+
+            self.assertEqual(
+                service.get_cached_response(
+                    "Which course fits this goal?",
+                    "shared-session",
+                    "context",
+                    "user-a",
+                ),
+                ("User A answer", alex),
+            )
+            self.assertIsNone(
+                service.get_cached_response(
+                    "Which course fits this goal?",
+                    "shared-session",
+                    "context",
+                    "user-b",
+                )
+            )
+
     def test_cache_key_is_scoped_to_session(self):
         first = _cache_key("Summarize the PDF", "session-a", "context", 1)
         second = _cache_key("Summarize the PDF", "session-b", "context", 1)
@@ -56,6 +116,32 @@ class CacheIsolationTests(unittest.TestCase):
 
 
 class CachedHistoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cache_lookup_uses_authenticated_owner(self):
+        owner_id = "user-cache-owner"
+        conversation = conversation_store.create("Owner cache test", owner_id)
+        alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
+        try:
+            with patch("app.main.current_owner_id", return_value=owner_id), patch(
+                "app.main.ai_service.get_cached_response_for_session",
+                return_value=("Owner-specific cached answer", alex),
+            ) as cache_lookup:
+                await chat(
+                    ChatRequest(
+                        message="Which courses are available?",
+                        session_id=conversation.id,
+                    )
+                )
+
+            cache_lookup.assert_called_once_with(
+                "Which courses are available?",
+                conversation.id,
+                owner_id,
+            )
+            stored = conversation_store.get(conversation.id, owner_id)
+            self.assertEqual(stored.messages[-1].content, "Owner-specific cached answer")
+        finally:
+            conversation_store.delete(conversation.id, owner_id)
+
     async def test_cached_chat_turn_is_persisted(self):
         conversation = conversation_store.create("Cache history test")
         alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
