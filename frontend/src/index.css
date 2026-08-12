@@ -1,45 +1,45 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   DESIGN TOKENS — Deep Navy + Champagne Gold
-   Premium palette: dark by default, overridden by [data-theme="light"]
+   DESIGN TOKENS — Unlumen UI Black & White Palette
+   Ultra-sleek dark mode by default, crisp high-contrast light mode
    ===================================================================== */
 
 @theme {
   /* Typography */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Instrument Serif", "Plus Jakarta Sans", "Inter", ui-sans-serif, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  /* Semantic colors (used in Tailwind utilities) */
+  /* Semantic colors */
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
 }
 
 /* =====================================================================
-   CSS CUSTOM PROPERTIES — Dark Mode (default)
+   CSS CUSTOM PROPERTIES — Dark Mode (Unlumen UI Default)
    ===================================================================== */
 :root {
-  /* Backgrounds */
-  --bg-base:           #070c18;
-  --bg-surface:        #0b1120;
-  --bg-container-low:  #0f1628;
-  --bg-container:      #131d30;
-  --bg-container-high: #1a2540;
-  --bg-highest:        #202e4a;
+  /* Backgrounds — Matte Dark Black Palette */
+  --bg-base:           #09090b;
+  --bg-surface:        #121215;
+  --bg-container-low:  #16161a;
+  --bg-container:      #1a1a1e;
+  --bg-container-high: #24242a;
+  --bg-highest:        #2d2d35;
 
-  /* Text */
-  --text-primary:      #e8e6df;
-  --text-secondary:    #8b96b0;
-  --text-muted:        #77829c;
+  /* Text — High Contrast Crisp White */
+  --text-primary:      #fafafa;
+  --text-secondary:    #a1a1aa;
+  --text-muted:        #71717a;
 
-  /* Borders */
-  --border-default:    rgba(169, 149, 131, 0.14);
-  --border-subtle:     rgba(255, 255, 255, 0.06);
-  --border-strong:     rgba(169, 149, 131, 0.3);
+  /* Borders — Clean Subtle Monochrome */
+  --border-default:    rgba(255, 255, 255, 0.1);
+  --border-subtle:     rgba(255, 255, 255, 0.05);
+  --border-strong:     rgba(255, 255, 255, 0.22);
 
-  /* Primary — Champagne Gold */
+  /* Primary — Champagne Gold (Kept untouched for Usage Progress Bar) */
   --gold-bright:       #e8c97a;
   --gold-main:         #C9A84C;
   --gold-dim:          #8a6f2e;
@@ -47,66 +47,64 @@
   --gold-bg:           rgba(201, 168, 76, 0.08);
   --gold-bg-hover:     rgba(201, 168, 76, 0.14);
 
-  /* Dark-only app accent replacing gold UI chrome with warm brown-gray neutrals.
-     The --gold-* family stays available for the Usage progress bar. */
-  --accent-bright:     #d8cec0;
-  --accent-main:       #a99583;
-  --accent-dim:        #6f6258;
-  --accent-glow:       rgba(169, 149, 131, 0.26);
-  --accent-bg:         rgba(169, 149, 131, 0.1);
-  --accent-bg-hover:   rgba(169, 149, 131, 0.16);
-  --accent-border:     rgba(169, 149, 131, 0.24);
-  --brand-icon:        var(--accent-main);
+  /* App Chrome & Accents — Unlumen Black & White Aesthetics */
+  --accent-bright:     #ffffff;
+  --accent-main:       #f4f4f5;
+  --accent-dim:        #a1a1aa;
+  --accent-glow:       rgba(255, 255, 255, 0.15);
+  --accent-bg:         rgba(255, 255, 255, 0.06);
+  --accent-bg-hover:   rgba(255, 255, 255, 0.12);
+  --accent-border:     rgba(255, 255, 255, 0.18);
+  --brand-icon:        #ffffff;
 
   /* Agent status */
-  --green-bright:      var(--accent-bright);
-  --green-glow:        var(--accent-glow);
-  --amber-bright:      var(--accent-main);
-  --amber-glow:        var(--accent-glow);
+  --green-bright:      #ffffff;
+  --green-glow:        rgba(255, 255, 255, 0.3);
+  --amber-bright:      #e4e4e7;
+  --amber-glow:        rgba(228, 228, 231, 0.3);
 
-  /* Dark-only agent state palette. Each card and all of its children consume
-     the same semantic variables, keeping state changes visually consistent. */
-  --agent-idle-color:       #b8aa9c;
-  --agent-idle-muted:       #8f8175;
-  --agent-idle-bg:          rgba(111, 98, 88, 0.12);
-  --agent-idle-border:      rgba(169, 149, 131, 0.22);
-  --agent-idle-glow:        rgba(169, 149, 131, 0.14);
-  --agent-idle-name:        var(--agent-idle-color);
-  --agent-idle-role:        var(--agent-idle-muted);
-  --agent-idle-icon:        var(--agent-idle-color);
-  --agent-idle-tag:         var(--agent-idle-color);
-  --agent-idle-status:      var(--agent-idle-color);
-  --agent-idle-edge:        var(--agent-idle-color);
-  --agent-idle-opacity:     0.78;
+  /* Agent state palette — Crisp Unlumen Dark Cards */
+  --agent-idle-color:       #a1a1aa;
+  --agent-idle-muted:       #71717a;
+  --agent-idle-bg:          rgba(255, 255, 255, 0.03);
+  --agent-idle-border:      rgba(255, 255, 255, 0.08);
+  --agent-idle-glow:        rgba(0, 0, 0, 0.2);
+  --agent-idle-name:        #fafafa;
+  --agent-idle-role:        #a1a1aa;
+  --agent-idle-icon:        #a1a1aa;
+  --agent-idle-tag:         #a1a1aa;
+  --agent-idle-status:      #a1a1aa;
+  --agent-idle-edge:        #3f3f46;
+  --agent-idle-opacity:     0.85;
   --agent-role-opacity:     1;
-  --agent-active-color:     #f2c45e;
-  --agent-active-muted:     #d9aa43;
-  --agent-active-bg:        rgba(242, 196, 94, 0.11);
-  --agent-active-border:    rgba(242, 196, 94, 0.52);
-  --agent-active-glow:      rgba(242, 196, 94, 0.22);
-  --agent-active-name:      var(--agent-active-color);
-  --agent-active-role:      var(--agent-active-muted);
-  --agent-active-icon:      var(--agent-active-color);
-  --agent-active-tag:       var(--agent-active-color);
-  --agent-active-status:    var(--agent-active-color);
-  --agent-active-responding-status: var(--agent-active-color);
-  --agent-active-edge:      var(--agent-active-color);
-  --agent-complete-color:   #63d28a;
-  --agent-complete-muted:   #4fbd76;
-  --agent-complete-bg:      rgba(99, 210, 138, 0.1);
-  --agent-complete-border:  rgba(99, 210, 138, 0.46);
-  --agent-complete-glow:    rgba(99, 210, 138, 0.18);
-  --agent-complete-name:    var(--agent-complete-color);
-  --agent-complete-role:    var(--agent-complete-muted);
-  --agent-complete-icon:    var(--agent-complete-color);
-  --agent-complete-tag:     var(--agent-complete-color);
-  --agent-complete-status:  var(--agent-complete-color);
-  --agent-complete-edge:    var(--agent-complete-color);
+  --agent-active-color:     #ffffff;
+  --agent-active-muted:     #e4e4e7;
+  --agent-active-bg:        rgba(255, 255, 255, 0.07);
+  --agent-active-border:    rgba(255, 255, 255, 0.4);
+  --agent-active-glow:      rgba(255, 255, 255, 0.2);
+  --agent-active-name:      #ffffff;
+  --agent-active-role:      #ffffff;
+  --agent-active-icon:      #ffffff;
+  --agent-active-tag:       #ffffff;
+  --agent-active-status:    #ffffff;
+  --agent-active-responding-status: #ffffff;
+  --agent-active-edge:      #ffffff;
+  --agent-complete-color:   #e4e4e7;
+  --agent-complete-muted:   #a1a1aa;
+  --agent-complete-bg:      rgba(255, 255, 255, 0.04);
+  --agent-complete-border:  rgba(255, 255, 255, 0.25);
+  --agent-complete-glow:    rgba(255, 255, 255, 0.1);
+  --agent-complete-name:    #fafafa;
+  --agent-complete-role:    #a1a1aa;
+  --agent-complete-icon:    #e4e4e7;
+  --agent-complete-tag:     #e4e4e7;
+  --agent-complete-status:  #e4e4e7;
+  --agent-complete-edge:    #a1a1aa;
 
   /* Misc */
   --radius-card:       0.875rem;
-  --shadow-card:       0 4px 24px rgba(0, 0, 0, 0.4);
-  --shadow-glow:       0 0 28px rgba(169, 149, 131, 0.18);
+  --shadow-card:       0 4px 24px rgba(0, 0, 0, 0.6);
+  --shadow-glow:       0 0 28px rgba(255, 255, 255, 0.1);
 
   color: var(--text-primary);
   background: var(--bg-base);
@@ -121,20 +119,20 @@
    CSS CUSTOM PROPERTIES — Light Mode
    ===================================================================== */
 [data-theme="light"] {
-  --bg-base:           #f4f1ea;
-  --bg-surface:        #faf8f2;
-  --bg-container-low:  #fffff8;
+  --bg-base:           #ffffff;
+  --bg-surface:        #f4f4f5;
+  --bg-container-low:  #fafafa;
   --bg-container:      #ffffff;
-  --bg-container-high: #f0ede4;
-  --bg-highest:        #e8e4d8;
+  --bg-container-high: #e4e4e7;
+  --bg-highest:        #d4d4d8;
 
-  --text-primary:      #1a1a14;
-  --text-secondary:    #5a5540;
-  --text-muted:        #6f674f;
+  --text-primary:      #09090b;
+  --text-secondary:    #52525b;
+  --text-muted:        #71717a;
 
-  --border-default:    rgba(160, 130, 50, 0.18);
-  --border-subtle:     rgba(0, 0, 0, 0.07);
-  --border-strong:     rgba(160, 130, 50, 0.4);
+  --border-default:    rgba(0, 0, 0, 0.12);
+  --border-subtle:     rgba(0, 0, 0, 0.06);
+  --border-strong:     rgba(0, 0, 0, 0.3);
 
   --gold-bright:       #a07828;
   --gold-main:         #8a6320;
@@ -143,22 +141,20 @@
   --gold-bg:           rgba(160, 120, 40, 0.08);
   --gold-bg-hover:     rgba(160, 120, 40, 0.14);
 
-  /* Light mode keeps the established gold accent unchanged. */
-  --accent-bright:     var(--gold-bright);
-  --accent-main:       var(--gold-main);
-  --accent-dim:        var(--gold-dim);
-  --accent-glow:       var(--gold-glow);
-  --accent-bg:         var(--gold-bg);
-  --accent-bg-hover:   var(--gold-bg-hover);
-  --accent-border:     var(--border-default);
-  --brand-icon:        var(--gold-main);
+  --accent-bright:     #09090b;
+  --accent-main:       #18181b;
+  --accent-dim:        #52525b;
+  --accent-glow:       rgba(0, 0, 0, 0.15);
+  --accent-bg:         rgba(0, 0, 0, 0.05);
+  --accent-bg-hover:   rgba(0, 0, 0, 0.1);
+  --accent-border:     rgba(0, 0, 0, 0.15);
+  --brand-icon:        #09090b;
 
   --green-bright:      #16a34a;
   --green-glow:        rgba(22, 163, 74, 0.4);
   --amber-bright:      #d97706;
   --amber-glow:        rgba(217, 119, 6, 0.4);
 
-  /* Preserve the established light-theme card treatment. */
   --agent-idle-color:       var(--text-primary);
   --agent-idle-muted:       var(--text-secondary);
   --agent-idle-bg:          var(--bg-container);
@@ -169,35 +165,35 @@
   --agent-idle-icon:        var(--text-secondary);
   --agent-idle-tag:         var(--text-muted);
   --agent-idle-status:      var(--text-muted);
-  --agent-idle-edge:        rgba(40, 60, 90, 0.5);
-  --agent-idle-opacity:     0.65;
-  --agent-role-opacity:     0.7;
-  --agent-active-color:     var(--amber-bright);
-  --agent-active-muted:     var(--amber-bright);
-  --agent-active-bg:        var(--accent-bg);
-  --agent-active-border:    var(--accent-border);
+  --agent-idle-edge:        rgba(0, 0, 0, 0.2);
+  --agent-idle-opacity:     0.85;
+  --agent-role-opacity:     0.8;
+  --agent-active-color:     var(--text-primary);
+  --agent-active-muted:     var(--text-secondary);
+  --agent-active-bg:        var(--bg-surface);
+  --agent-active-border:    var(--border-strong);
   --agent-active-glow:      var(--accent-glow);
   --agent-active-name:      var(--text-primary);
   --agent-active-role:      var(--text-secondary);
-  --agent-active-icon:      var(--accent-bright);
-  --agent-active-tag:       var(--accent-bright);
-  --agent-active-status:    var(--amber-bright);
-  --agent-active-responding-status: var(--green-bright);
-  --agent-active-edge:      var(--amber-bright);
-  --agent-complete-color:   var(--green-bright);
-  --agent-complete-muted:   var(--green-bright);
-  --agent-complete-bg:      var(--accent-bg);
-  --agent-complete-border:  var(--accent-border);
+  --agent-active-icon:      var(--text-primary);
+  --agent-active-tag:       var(--text-primary);
+  --agent-active-status:    var(--text-primary);
+  --agent-active-responding-status: var(--text-primary);
+  --agent-active-edge:      var(--text-primary);
+  --agent-complete-color:   var(--text-primary);
+  --agent-complete-muted:   var(--text-secondary);
+  --agent-complete-bg:      var(--bg-surface);
+  --agent-complete-border:  var(--border-default);
   --agent-complete-glow:    transparent;
   --agent-complete-name:    var(--text-primary);
   --agent-complete-role:    var(--text-secondary);
-  --agent-complete-icon:    var(--accent-bright);
-  --agent-complete-tag:     var(--accent-bright);
-  --agent-complete-status:  var(--green-bright);
-  --agent-complete-edge:    var(--green-bright);
+  --agent-complete-icon:    var(--text-primary);
+  --agent-complete-tag:     var(--text-primary);
+  --agent-complete-status:  var(--text-primary);
+  --agent-complete-edge:    var(--text-secondary);
 
   --shadow-card:       0 2px 16px rgba(0, 0, 0, 0.08);
-  --shadow-glow:       0 0 20px rgba(160, 120, 40, 0.12);
+  --shadow-glow:       0 0 20px rgba(0, 0, 0, 0.06);
 
   color: var(--text-primary);
   background: var(--bg-base);
@@ -219,6 +215,32 @@ body {
   overscroll-behavior: none;
   background: var(--bg-base);
   transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Keep every app surface clear of notches, home indicators, and compact
+   browser chrome. Auth screens remain scrollable when a keyboard is open. */
+.auth-page {
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.auth-card {
+  box-sizing: border-box;
+}
+
+@media (max-width: 480px) {
+  .auth-page {
+    align-items: flex-start !important;
+  }
+
+  .auth-card {
+    margin-block: auto;
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
+    overflow-y: auto;
+    padding: 1.75rem 1.25rem !important;
+  }
 }
 
 button, input, textarea {
@@ -354,6 +376,11 @@ textarea:focus-visible,
   100% { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes agent-panel-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Login page entrance */
 @keyframes login-page-enter {
   0%   { opacity: 0; transform: translateY(24px) scale(0.98); }
@@ -450,6 +477,10 @@ textarea:focus-visible,
 
 .page-enter {
   animation: page-slide-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.agent-panel-card {
+  animation: agent-panel-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .login-page-enter {

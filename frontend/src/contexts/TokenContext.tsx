@@ -9,6 +9,7 @@ interface TokenState {
   tokensRemaining: number
   maxTokens: number
   isDepleting: boolean
+  resetCountdown: string
 }
 
 interface TokenContextValue extends TokenState {
@@ -19,18 +20,38 @@ interface TokenContextValue extends TokenState {
 
 const TokenContext = createContext<TokenContextValue | null>(null)
 
-function getTodayKey() {
-  const d = new Date()
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+function get12HourKey(date = new Date()): string {
+  const period = Math.floor(date.getHours() / 12)
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}-${period}`
+}
+
+function getNext12HourResetTime(now = new Date()): Date {
+  const next = new Date(now)
+  if (now.getHours() < 12) {
+    next.setHours(12, 0, 0, 0)
+  } else {
+    next.setDate(next.getDate() + 1)
+    next.setHours(0, 0, 0, 0)
+  }
+  return next
+}
+
+function formatCountdown(ms: number): string {
+  if (ms <= 0) return '00h 00m 00s'
+  const totalSec = Math.floor(ms / 1000)
+  const hours = Math.floor(totalSec / 3600)
+  const minutes = Math.floor((totalSec % 3600) / 60)
+  const seconds = totalSec % 60
+  return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`
 }
 
 function loadStoredUsage(): number {
   try {
     const storedDate = localStorage.getItem(TOKEN_DATE_KEY)
-    const todayKey = getTodayKey()
-    if (storedDate !== todayKey) {
-      // New day — reset
-      localStorage.setItem(TOKEN_DATE_KEY, todayKey)
+    const currentKey = get12HourKey()
+    if (storedDate !== currentKey) {
+      // New 12-hour block — reset
+      localStorage.setItem(TOKEN_DATE_KEY, currentKey)
       localStorage.setItem(TOKEN_STORAGE_KEY, '0')
       return 0
     }
@@ -49,13 +70,41 @@ function estimateTokensFromText(text: string): number {
 export function TokenProvider({ children }: { children: ReactNode }) {
   const [tokensUsed, setTokensUsed] = useState<number>(loadStoredUsage)
   const [isDepleting, setIsDepleting] = useState(false)
+  const [resetCountdown, setResetCountdown] = useState<string>(() => {
+    const next = getNext12HourResetTime()
+    return formatCountdown(next.getTime() - Date.now())
+  })
   const depletingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Persist to localStorage whenever tokensUsed changes
   useEffect(() => {
     localStorage.setItem(TOKEN_STORAGE_KEY, String(tokensUsed))
-    localStorage.setItem(TOKEN_DATE_KEY, getTodayKey())
+    localStorage.setItem(TOKEN_DATE_KEY, get12HourKey())
   }, [tokensUsed])
+
+  // Real-time tick every second to update countdown & check for 12-hour reset rollover
+  useEffect(() => {
+    const updateCountdown = () => {
+      const now = new Date()
+      const currentKey = get12HourKey(now)
+      const storedKey = localStorage.getItem(TOKEN_DATE_KEY)
+
+      if (storedKey && storedKey !== currentKey) {
+        // 12-hour block rollover has occurred!
+        setTokensUsed(0)
+        localStorage.setItem(TOKEN_DATE_KEY, currentKey)
+        localStorage.setItem(TOKEN_STORAGE_KEY, '0')
+      }
+
+      const nextReset = getNext12HourResetTime(now)
+      const diff = nextReset.getTime() - now.getTime()
+      setResetCountdown(formatCountdown(diff))
+    }
+
+    updateCountdown()
+    const timer = setInterval(updateCountdown, 1000)
+    return () => clearInterval(timer)
+  }, [])
 
   const markDepleting = useCallback(() => {
     setIsDepleting(true)
@@ -83,6 +132,7 @@ export function TokenProvider({ children }: { children: ReactNode }) {
     setTokensUsed(0)
     setIsDepleting(false)
     localStorage.setItem(TOKEN_STORAGE_KEY, '0')
+    localStorage.setItem(TOKEN_DATE_KEY, get12HourKey())
   }, [])
 
   const tokensRemaining = Math.max(0, MAX_TOKENS - tokensUsed)
@@ -94,6 +144,7 @@ export function TokenProvider({ children }: { children: ReactNode }) {
         tokensRemaining,
         maxTokens: MAX_TOKENS,
         isDepleting,
+        resetCountdown,
         consumeTokensForMessage,
         consumeTokensForResponse,
         resetTokens,
@@ -109,3 +160,4 @@ export function useTokens() {
   if (!ctx) throw new Error('useTokens must be used inside TokenProvider')
   return ctx
 }
+

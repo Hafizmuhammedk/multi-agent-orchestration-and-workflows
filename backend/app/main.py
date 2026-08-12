@@ -815,6 +815,13 @@ async def _upload_pdf_for_ethan_locked(
             legacy_source_path=str(target_path),
         )
         await asyncio.to_thread(ai_service.bump_document_revision, session_id)
+        # The next document follow-up can be phrased naturally (for example,
+        # "What skills are listed?") without repeating "in this PDF".
+        await asyncio.to_thread(
+            ai_service.set_session_agent,
+            session_id,
+            ETHAN_RAG_AGENT,
+        )
     except HTTPException:
         _remove_failed_upload(staging_path)
         raise

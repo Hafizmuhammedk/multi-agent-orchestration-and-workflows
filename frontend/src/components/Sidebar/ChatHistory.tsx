@@ -3,8 +3,8 @@ import { ChatHistoryItem } from './ChatHistoryItem'
 
 interface ChatHistoryProps {
   chats: ChatHistoryEntry[]
-  favoriteChatIds: Set<string>
-  pinnedChatIds: Set<string>
+  favoriteChatIds?: Set<string>
+  pinnedChatIds?: Set<string>
   activeChatId: string | null
   renamingChatId: string | null
   renameValue: string
@@ -25,8 +25,8 @@ const historyGroups: ChatHistoryEntry['group'][] = [
 
 export function ChatHistory({
   chats,
-  favoriteChatIds,
-  pinnedChatIds,
+  favoriteChatIds = new Set<string>(),
+  pinnedChatIds = new Set<string>(),
   activeChatId,
   renamingChatId,
   renameValue,

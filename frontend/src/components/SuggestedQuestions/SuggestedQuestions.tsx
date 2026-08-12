@@ -118,13 +118,13 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
         </div>
 
         <p
-          className="mb-2 text-sm font-medium"
-          style={{ color: 'var(--accent-bright)' }}
+          className="mb-1 text-xs font-semibold uppercase tracking-[0.12em]"
+          style={{ color: 'var(--text-muted)' }}
         >
           Good Evening,
         </p>
         <h2
-          className="font-heading text-2xl font-bold sm:text-3xl"
+          className="font-heading text-3xl font-normal sm:text-4xl"
           id="suggestions-title"
           style={{
             color: 'var(--text-primary)',
@@ -134,8 +134,8 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
           Welcome back.
         </h2>
         <p
-          className="mt-2 text-sm sm:text-base"
-          style={{ color: 'var(--text-secondary)', opacity: 0.7 }}
+          className="mt-2 text-sm sm:text-base font-normal"
+          style={{ color: 'var(--text-secondary)' }}
         >
           How can I help you today?
         </p>
@@ -155,9 +155,9 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
               type="button"
               style={{
                 background: isHovered ? question.gradient : 'var(--bg-container)',
-                border: `1px solid ${isHovered ? question.glowColor : 'var(--border-subtle)'}`,
+                border: `1px solid ${isHovered ? 'var(--border-strong)' : 'var(--border-default)'}`,
                 boxShadow: isHovered
-                  ? `0 8px 28px ${question.glowColor}`
+                  ? `0 8px 24px ${question.glowColor}`
                   : 'var(--shadow-card)',
                 transform: isHovered ? 'translateY(-2px)' : undefined,
                 transition: 'all 0.22s ease',
@@ -170,7 +170,7 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
                 className="mb-3 inline-flex size-9 items-center justify-center rounded-lg"
                 style={{
                   background: isHovered ? question.gradient : 'var(--bg-container-high)',
-                  border: '1px solid var(--border-subtle)',
+                  border: '1px solid var(--border-default)',
                   transition: 'background 0.22s ease',
                 }}
               >
@@ -184,14 +184,14 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
                 />
               </div>
               <h3
-                className="font-heading font-semibold"
+                className="font-sans text-sm font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {question.title}
               </h3>
               <p
                 className="mt-1 text-xs leading-5"
-                style={{ color: 'var(--text-secondary)', opacity: 0.7 }}
+                style={{ color: 'var(--text-secondary)' }}
               >
                 {question.description}
               </p>
