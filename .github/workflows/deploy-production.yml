@@ -1,0 +1,168 @@
+name: Deploy backend to production
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Deploy exact commit to GCP VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+
+    steps:
+      - name: Deploy and verify backend
+        shell: bash
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+          PRODUCTION_SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          PRODUCTION_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
+          DEPLOY_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          required_inputs=(
+            PRODUCTION_HOST
+            PRODUCTION_USER
+            PRODUCTION_SSH_PRIVATE_KEY
+            PRODUCTION_KNOWN_HOSTS
+            DEPLOY_COMMIT_SHA
+          )
+
+          for input_name in "${required_inputs[@]}"; do
+            if [[ -z "${!input_name:-}" ]]; then
+              echo "::error::Required production deployment input is not configured: ${input_name}"
+              exit 1
+            fi
+          done
+
+          if [[ ! "$PRODUCTION_HOST" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::PRODUCTION_HOST contains unsupported characters."
+            exit 1
+          fi
+
+          if [[ ! "$PRODUCTION_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+            echo "::error::PRODUCTION_USER contains unsupported characters."
+            exit 1
+          fi
+
+          if [[ ! "$DEPLOY_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The deployment commit is not a full Git commit SHA."
+            exit 1
+          fi
+
+          ssh_directory="$RUNNER_TEMP/mentrex-production-ssh"
+          private_key_path="$ssh_directory/private_key"
+          known_hosts_path="$ssh_directory/known_hosts"
+
+          install -d -m 700 "$ssh_directory"
+          trap 'rm -f "$private_key_path" "$known_hosts_path"; rmdir "$ssh_directory" 2>/dev/null || true' EXIT
+
+          printf '%s\n' "$PRODUCTION_SSH_PRIVATE_KEY" > "$private_key_path"
+          printf '%s\n' "$PRODUCTION_KNOWN_HOSTS" > "$known_hosts_path"
+          chmod 600 "$private_key_path" "$known_hosts_path"
+
+          if ! ssh-keygen -y -f "$private_key_path" >/dev/null; then
+            echo "::error::PRODUCTION_SSH_PRIVATE_KEY is not a valid SSH private key."
+            exit 1
+          fi
+
+          if ! ssh-keygen -F "$PRODUCTION_HOST" -f "$known_hosts_path" >/dev/null; then
+            echo "::error::PRODUCTION_KNOWN_HOSTS does not contain PRODUCTION_HOST."
+            exit 1
+          fi
+
+          ssh \
+            -i "$private_key_path" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts_path" \
+            "${PRODUCTION_USER}@${PRODUCTION_HOST}" \
+            "bash -s -- '$DEPLOY_COMMIT_SHA'" <<'REMOTE_DEPLOY'
+          set -euo pipefail
+
+          readonly deploy_directory=/opt/mentrex
+          readonly commit_sha="$1"
+          readonly compose_file=backend/deploy/gcp/compose.yaml
+          readonly compose=(sudo -n docker compose -f "$compose_file" --env-file .env)
+
+          if [[ ! "$commit_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Deployment commit validation failed."
+            exit 1
+          fi
+
+          if [[ ! -d "$deploy_directory/.git" ]]; then
+            echo "Production repository is missing or is not a Git checkout."
+            exit 1
+          fi
+
+          cd "$deploy_directory"
+
+          if [[ ! -f .env ]]; then
+            echo "Production environment file is missing."
+            exit 1
+          fi
+
+          if find .env -maxdepth 0 -perm /077 -print -quit | grep -q .; then
+            echo "Production environment file permissions are too broad; remove all group and other permissions."
+            exit 1
+          fi
+
+          if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+            echo "The production checkout has local changes; refusing to overwrite them."
+            exit 1
+          fi
+
+          git fetch --no-tags origin main
+
+          if ! git cat-file -e "${commit_sha}^{commit}" 2>/dev/null; then
+            echo "The requested deployment commit was not fetched from origin."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$commit_sha" FETCH_HEAD; then
+            echo "The requested deployment commit is not part of origin/main."
+            exit 1
+          fi
+
+          git checkout --detach "$commit_sha"
+
+          if [[ "$(git rev-parse HEAD)" != "$commit_sha" ]]; then
+            echo "The checked-out commit does not match the requested deployment commit."
+            exit 1
+          fi
+
+          "${compose[@]}" config --quiet
+          "${compose[@]}" up -d --build --force-recreate backend
+          "${compose[@]}" ps
+          "${compose[@]}" exec -T backend python -c \
+            "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
+
+          backend_ready=false
+          for attempt in {1..12}; do
+            if curl -fsS http://127.0.0.1:8000/ready >/dev/null; then
+              backend_ready=true
+              break
+            fi
+            sleep 5
+          done
+
+          if [[ "$backend_ready" != true ]]; then
+            echo "Backend readiness verification failed."
+            exit 1
+          fi
+
+          curl -fsS http://127.0.0.1:8000/ready
+          REMOTE_DEPLOY

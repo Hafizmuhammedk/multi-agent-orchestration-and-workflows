@@ -144,6 +144,37 @@ docker compose --env-file ../../../.env ps
 docker compose --env-file ../../../.env logs --tail=100 backend
 ```
 
+### GitHub Actions production deployment
+
+The production workflow deploys only the exact `main` commit that triggered the
+workflow. Configure a GitHub environment named `production` and enable required
+reviewers there when deployment approval is desired. Add these environment
+secrets:
+
+```text
+PRODUCTION_HOST
+PRODUCTION_USER
+PRODUCTION_SSH_PRIVATE_KEY
+PRODUCTION_KNOWN_HOSTS
+```
+
+`PRODUCTION_USER` should be a dedicated, non-root deployment account. It needs
+read/write access to the Git checkout at `/opt/mentrex`, read-only credentials
+for fetching this repository when the remote is private, and permission to run
+the required Docker Compose commands through non-interactive `sudo`. Keep the
+private key restricted to this deployment account.
+
+Store the VM's exact SSH host-key line in `PRODUCTION_KNOWN_HOSTS`. Obtain the
+key through a trusted administrative path and verify its fingerprint against an
+independent trusted source before saving it in GitHub. Do not accept an
+unverified key discovered dynamically during a workflow run; deployments use
+strict host-key checking and fail when the configured host is absent.
+
+Before enabling the workflow, ensure the VM checkout is clean, the `origin`
+remote can fetch `main`, and `/opt/mentrex/.env` exists with no group or other
+permissions (`chmod 600 /opt/mentrex/.env`). Application credentials remain in
+that VM file and are not GitHub Actions secrets.
+
 The Compose file binds the API to VM loopback on port `8000`. Put a VM-local TLS
 reverse proxy in front of it. It must preserve cookies and the exact browser
 `Origin` header. Cookie-authenticated users do not need proxy identity headers.
