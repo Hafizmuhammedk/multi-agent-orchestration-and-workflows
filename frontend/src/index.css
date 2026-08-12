@@ -148,7 +148,7 @@
   --accent-bg:         rgba(0, 0, 0, 0.05);
   --accent-bg-hover:   rgba(0, 0, 0, 0.1);
   --accent-border:     rgba(0, 0, 0, 0.15);
-  --brand-icon:        #09090b;
+  --brand-icon:        #ffffff;
 
   --green-bright:      #16a34a;
   --green-glow:        rgba(22, 163, 74, 0.4);
@@ -245,6 +245,12 @@ body {
 
 button, input, textarea {
   font: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
 }
 
 button:focus-visible,
