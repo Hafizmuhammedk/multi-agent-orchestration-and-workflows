@@ -321,10 +321,10 @@ export function ChatLayout({
               aria-label="Live AI specialists"
               id="live-ai-specialists"
               inert={!isAgentPanelOpen}
-              className={`hidden h-full shrink-0 overflow-hidden border-l transition-[width,border-color] duration-300 xl:block ${
+              className={`hidden h-full shrink-0 overflow-hidden border-l transition-[width,border-color,opacity] duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] xl:block ${
                 isAgentPanelOpen
-                  ? 'w-[316px]'
-                  : 'w-0 border-transparent'
+                  ? 'w-[316px] opacity-100'
+                  : 'w-0 border-transparent opacity-0'
               }`}
               style={{
                 borderColor: 'var(--border-default)',

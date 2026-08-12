@@ -101,7 +101,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="mx-auto w-full max-w-[800px]">
+      <div className="mx-auto w-full max-w-[768px]">
         {(uploadedPdf || isUploadingPdf) ? (
           <div
             className="mb-2 flex min-h-10 items-center gap-3 rounded-full px-4 py-2 border shadow-xs transition-all"
@@ -157,9 +157,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
         {/* Skiper82 Pill Input Container */}
         <div
-          className="relative flex items-center rounded-full p-2 pl-3 pr-2.5 transition-all duration-200"
+          className="relative flex items-center rounded-[26px] p-2 pl-3.5 pr-2 transition-all duration-200"
           style={{
-            background: 'var(--bg-container)',
+            background: 'var(--bg-container-high)',
             border: '1px solid var(--border-default)',
             boxShadow: 'var(--shadow-card)',
           }}
