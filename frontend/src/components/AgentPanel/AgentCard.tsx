@@ -68,7 +68,7 @@ export function AgentCard({ agent, active, phase = 'idle' }: AgentCardProps) {
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
             <div className="min-w-0">
               <h3
-                className="truncate font-heading text-sm font-bold"
+                className="truncate font-sans text-sm font-semibold"
                 style={{ color: 'var(--agent-state-name)' }}
               >
                 {agent.name}

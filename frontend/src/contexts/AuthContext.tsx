@@ -22,7 +22,10 @@ import {
   beginGoogleLogin,
   clearGoogleLogin,
   getPendingGoogleAccessToken,
+  getSupabaseSession,
   hasPendingGoogleLogin,
+  signOutSupabase,
+  subscribeToSupabaseAuthChanges,
 } from '../services/supabaseAuth'
 
 export interface UserProfile {
@@ -130,7 +133,9 @@ function authErrorMessage(error: unknown, fallback: string): string {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(null)
+  // Render the last verified profile while the HttpOnly cookie is being
+  // checked. The backend remains authoritative and clears it on a real 401.
+  const [user, setUser] = useState<UserProfile | null>(() => readStoredProfile())
   const [isLoading, setIsLoading] = useState(true)
   const [authError, setAuthError] = useState<string | null>(null)
   const initializationStarted = useRef(false)
@@ -147,6 +152,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const initialize = async () => {
       try {
+        // Restore Supabase's persisted browser session before checking the
+        // backend's HttpOnly session cookie. Email sessions continue to use
+        // the backend cookie as their source of truth.
+        await getSupabaseSession()
         if (hasPendingGoogleLogin()) {
           const accessToken = await getPendingGoogleAccessToken()
           if (!accessToken) throw new Error('Google sign-in could not be completed.')
@@ -158,15 +167,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(account ? profileFromServer(account) : null)
         }
       } catch {
-        await clearGoogleLogin()
-        setUser(null)
-        setAuthError('Google sign-in could not be completed. Please try again.')
+        const cachedProfile = readStoredProfile()
+        if (hasPendingGoogleLogin()) {
+          await clearGoogleLogin()
+          setUser(null)
+          setAuthError('Google sign-in could not be completed. Please try again.')
+        } else if (cachedProfile) {
+          // Keep the existing signed-in UI during a transient refresh failure.
+          // A later authenticated request will still dispatch the 401 handler
+          // if the backend session has actually expired.
+          setUser(cachedProfile)
+        } else {
+          setUser(null)
+          setAuthError('Unable to restore your session. Please try again.')
+        }
       } finally {
         setIsLoading(false)
       }
     }
 
     void initialize()
+  }, [])
+
+  useEffect(() => {
+    let unsubscribe: () => void = () => {}
+    void subscribeToSupabaseAuthChanges(() => {
+      // The backend cookie is authoritative. Auth changes are observed to
+      // keep Supabase's token lifecycle alive, but never clear UI auth state
+      // during refreshes, redirects, or initial session restoration.
+    }).then((cleanup) => {
+      unsubscribe = cleanup
+    })
+    return () => unsubscribe()
   }, [])
 
   useEffect(() => {
@@ -213,9 +245,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async (): Promise<void> => {
-    setUser(null)
     setAuthError(null)
-    await Promise.allSettled([logoutApi(), clearGoogleLogin()])
+    await Promise.allSettled([logoutApi(), signOutSupabase(), clearGoogleLogin()])
+    setUser(null)
   }, [])
 
   const clearAuthError = useCallback(() => setAuthError(null), [])

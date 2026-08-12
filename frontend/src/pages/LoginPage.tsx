@@ -96,7 +96,7 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
 
   return (
     <div
-      className={mounted ? 'login-page-enter' : ''}
+      className={`auth-page ${mounted ? 'login-page-enter' : ''}`}
       style={{
         minHeight: '100dvh',
         display: 'flex',
@@ -106,8 +106,7 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
         backgroundImage:
           'radial-gradient(ellipse 55% 55% at 50% 40%, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 40%, transparent 70%)',
         position: 'relative',
-        overflow: 'hidden',
-        padding: '1.5rem',
+        padding: 'max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left))',
       }}
     >
       {/* Ambient glow blob */}
@@ -140,6 +139,7 @@ export function LoginPage({ onSwitchToSignUp }: LoginPageProps = {}) {
 
       {/* Login card */}
       <div
+        className="auth-card"
         style={{
           position: 'relative',
           width: '100%',

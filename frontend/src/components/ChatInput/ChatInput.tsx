@@ -148,9 +148,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         ) : null}
 
         <div
-          className="rounded-xl p-1.5"
+          className="rounded-xl p-1.5 transition-all duration-200"
           style={{
             background: 'var(--bg-container)',
+            border: '1px solid var(--border-default)',
             boxShadow: '0 8px 28px rgba(0, 0, 0, 0.24)',
           }}
         >

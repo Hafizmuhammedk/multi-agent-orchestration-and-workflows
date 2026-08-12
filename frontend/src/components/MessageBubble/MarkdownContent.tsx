@@ -12,6 +12,8 @@ interface MarkdownContentProps {
    * incoming chunk. The animation plays once when the message is complete.
    */
   isStreaming?: boolean
+  /** Reveal is reserved for a newly completed assistant message. */
+  shouldReveal?: boolean
 }
 
 interface MarkdownCodeElementProps {
@@ -37,16 +39,18 @@ function AnimatedTextNode({
   className = '',
   splitBy = 'words',
   isStreaming = false,
+  shouldReveal = false,
 }: {
   children?: ReactNode
   as?: ElementType
   className?: string
   splitBy?: 'words' | 'characters'
   isStreaming?: boolean
+  shouldReveal?: boolean
 }) {
   // While streaming: render plain text without animation to avoid the
   // blur-reveal repeating on every incoming chunk.
-  if (isStreaming) {
+  if (isStreaming || !shouldReveal) {
     const Tag: ElementType = typeof as === 'string' ? as : 'span'
     return <Tag className={className as string}>{children}</Tag>
   }
@@ -94,7 +98,7 @@ function AnimatedTextNode({
   return <Tag className={className as string}>{children}</Tag>
 }
 
-export function MarkdownContent({ content, isStreaming = false }: MarkdownContentProps) {
+export function MarkdownContent({ content, isStreaming = false, shouldReveal = false }: MarkdownContentProps) {
   return (
     <div className="min-w-0 text-sm leading-7 text-on-surface sm:text-base">
       <ReactMarkdown
@@ -114,7 +118,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
               className="my-4 pl-4 text-on-surface-variant"
               style={{ borderLeft: '2px solid rgba(124, 106, 244, 0.5)' }}
             >
-              <AnimatedTextNode as="div" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="div" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </blockquote>
           ),
           code: ({ children, className, ...props }) => (
@@ -135,6 +139,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
               as="h1"
               className="mb-3 mt-5 font-heading text-xl font-semibold text-on-surface first:mt-0"
               isStreaming={isStreaming}
+              shouldReveal={shouldReveal}
             >
               {children}
             </AnimatedTextNode>
@@ -144,6 +149,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
               as="h2"
               className="mb-2 mt-5 font-heading text-lg font-semibold text-on-surface first:mt-0"
               isStreaming={isStreaming}
+              shouldReveal={shouldReveal}
             >
               {children}
             </AnimatedTextNode>
@@ -153,6 +159,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
               as="h3"
               className="mb-2 mt-4 font-heading font-semibold text-on-surface first:mt-0"
               isStreaming={isStreaming}
+              shouldReveal={shouldReveal}
             >
               {children}
             </AnimatedTextNode>
@@ -165,7 +172,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
           ),
           li: ({ children }) => (
             <li className="pl-1">
-              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="span" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </li>
           ),
           ol: ({ children }) => (
@@ -173,7 +180,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
           ),
           p: ({ children }) => (
             <div className="my-3 first:mt-0 last:mb-0">
-              <AnimatedTextNode as="p" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="p" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </div>
           ),
           pre: ({ children }) => {
@@ -182,7 +189,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
           },
           strong: ({ children }) => (
             <strong className="font-semibold" style={{ color: '#c4b5fd' }}>
-              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="span" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </strong>
           ),
           table: ({ children }) => (
@@ -200,7 +207,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
               className="px-3 py-2"
               style={{ borderTop: '1px solid rgba(30, 34, 64, 0.5)' }}
             >
-              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="span" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </td>
           ),
           th: ({ children }) => (
@@ -211,7 +218,7 @@ export function MarkdownContent({ content, isStreaming = false }: MarkdownConten
                 color: '#a78bfa',
               }}
             >
-              <AnimatedTextNode as="span" isStreaming={isStreaming}>{children}</AnimatedTextNode>
+              <AnimatedTextNode as="span" isStreaming={isStreaming} shouldReveal={shouldReveal}>{children}</AnimatedTextNode>
             </th>
           ),
           ul: ({ children }) => (

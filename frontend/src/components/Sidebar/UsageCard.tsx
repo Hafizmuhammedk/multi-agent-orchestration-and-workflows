@@ -5,6 +5,7 @@ interface UsageCardProps {
   maxTokens: number
   tokensUsed?: number
   isDepleting?: boolean
+  resetCountdown?: string
   onUpgrade?: () => void
 }
 
@@ -13,6 +14,7 @@ export function UsageCard({
   maxTokens,
   tokensUsed,
   isDepleting = false,
+  resetCountdown,
   onUpgrade,
 }: UsageCardProps) {
   const remainingPercentage = Math.min(
@@ -97,8 +99,10 @@ export function UsageCard({
               <span className="flex items-center gap-1 font-medium text-amber-400 animate-pulse">
                 ● Live Depleting...
               </span>
+            ) : resetCountdown ? (
+              `Resets in ${resetCountdown}`
             ) : (
-              'Resets daily at 00:00 local time'
+              'Resets every 12 hrs (00:00 & 12:00)'
             )}
           </span>
           <span className="font-mono text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>

@@ -58,13 +58,32 @@ export async function getPendingGoogleAccessToken(): Promise<string | null> {
   return data.session.access_token
 }
 
+export async function getSupabaseSession() {
+  try {
+    const client = await getSupabaseClient()
+    const { data } = await client.auth.getSession()
+    return data.session
+  } catch {
+    return null
+  }
+}
+
+export async function subscribeToSupabaseAuthChanges(onChange: () => void): Promise<() => void> {
+  try {
+    const client = await getSupabaseClient()
+    const { data: { subscription } } = client.auth.onAuthStateChange(() => onChange())
+    return () => subscription.unsubscribe()
+  } catch {
+    return () => undefined
+  }
+}
+
+export async function signOutSupabase(): Promise<void> {
+  if (!clientPromise) return
+  const client = await clientPromise
+  await client.auth.signOut()
+}
+
 export async function clearGoogleLogin(): Promise<void> {
   sessionStorage.removeItem(GOOGLE_OAUTH_PENDING_KEY)
-  if (!clientPromise) return
-  try {
-    const client = await clientPromise
-    await client.auth.signOut({ scope: 'local' })
-  } catch {
-    // The backend session remains authoritative even if local cleanup fails.
-  }
 }

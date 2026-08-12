@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTokens } from '../contexts/TokenContext'
 import { AgentPanel } from '../components/AgentPanel'
@@ -23,6 +22,12 @@ import type { APIError, Agent, Conversation, Message, RagUploadResponse } from '
 const sidebarSessionKey = 'ai-assistant-sidebar-open'
 const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
 const uploadedDocumentsKeyPrefix = 'ai-assistant-uploaded-documents'
+const ethanSpecialist: Agent = { id: 'web-mentor', name: 'Ethan', role: 'PDF RAG Agent' }
+const pdfQuestionPattern = /\b(pdf|document|file|attachment|resume|cv|page|pages|section|skill|skills|experience|education|date|dates|name|summary|summarize|extract|listed|mentioned|uploaded)\b/i
+
+function isPdfQuestion(message: string): boolean {
+  return pdfQuestionPattern.test(message)
+}
 
 function storedBoolean(key: string, fallback: boolean) {
   if (typeof window === 'undefined') return fallback
@@ -62,7 +67,12 @@ function normalizeConversation(conversation: Conversation): Conversation {
   return {
     ...conversation,
     group: conversation.group ?? 'Today',
-    messages: conversation.messages ?? [],
+    // Server history has already been delivered before this browser rendered
+    // it, so it must never be treated as a new message animation.
+    messages: (conversation.messages ?? []).map((message) => ({
+      ...message,
+      hasRevealed: message.hasRevealed ?? !message.streaming,
+    })),
     specialist: conversation.specialist ?? getDefaultSpecialist(),
   }
 }
@@ -118,6 +128,7 @@ export function ChatPage() {
   const [isUploadingPdf, setIsUploadingPdf] = useState(false)
   const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
   const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
+  const [pendingPdfAgentSwitch, setPendingPdfAgentSwitch] = useState<string | null>(null)
   const { consumeTokensForMessage, consumeTokensForResponse } = useTokens()
 
   const inputRef = useRef<ChatInputHandle>(null)
@@ -125,6 +136,7 @@ export function ChatPage() {
   const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
   const streamControllerRef = useRef<AbortController | null>(null)
   const streamedContentRef = useRef<string>('')
+  const focusFrameRef = useRef<number | null>(null)
 
   useEffect(() => {
     sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
@@ -195,6 +207,7 @@ export function ChatPage() {
     return () => {
       cancelled = true
       streamControllerRef.current?.abort()
+      if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current)
     }
   }, [])
 
@@ -211,6 +224,33 @@ export function ChatPage() {
       ),
     )
   }
+
+  const markMessageRevealed = useCallback((messageId: string) => {
+    setConversations((current) => current.map((conversation) => ({
+      ...conversation,
+      messages: conversation.messages.map((message) =>
+        message.id === messageId && !message.hasRevealed
+          ? { ...message, hasRevealed: true }
+          : message,
+      ),
+    })))
+  }, [])
+
+  const finalizePendingReveals = useCallback((conversationId?: string | null) => {
+    if (!conversationId) return
+    setConversations((current) => current.map((conversation) =>
+      conversation.id !== conversationId
+        ? conversation
+        : {
+            ...conversation,
+            messages: conversation.messages.map((message) =>
+              message.role === 'assistant' && !message.hasRevealed
+                ? { ...message, hasRevealed: true }
+                : message,
+            ),
+          },
+    ))
+  }, [])
 
   const historyEntries = useMemo<ChatHistoryEntry[]>(
     () => conversations.map(({ id, title, group, messages }) => ({
@@ -231,16 +271,18 @@ export function ChatPage() {
       const created = normalizeConversation(await createConversation(file.name))
       const upload = await uploadRagFile(file, created.id, setPdfUploadProgress)
       const sessionId = upload.session_id || created.id
-      let conversation = { ...created, id: sessionId, title: upload.file_name }
+      let conversation = { ...created, id: sessionId, title: upload.file_name, specialist: ethanSpecialist }
       if (sessionId !== created.id) {
         conversation = normalizeConversation(await getConversation(sessionId))
       }
+      conversation = { ...conversation, specialist: ethanSpecialist }
       setConversations((current) => [
         conversation,
         ...current.filter(({ id }) => id !== created.id && id !== sessionId),
       ])
       setUploadedPdfs((current) => ({ ...current, [sessionId]: upload }))
       setActiveConversationId(sessionId)
+      setLastAgent(ethanSpecialist)
       setIsWelcomeView(false)
       setInputValue('')
       requestAnimationFrame(() => inputRef.current?.focus())
@@ -277,6 +319,7 @@ export function ChatPage() {
       timestamp: new Date().toISOString(),
       agent: null,
       streaming: true,
+      hasRevealed: false,
       error: false,
     }
     const controller = new AbortController()
@@ -288,8 +331,19 @@ export function ChatPage() {
     updateConversation(conversationId, (conversation) => ({
       ...conversation,
       messages: messageToReplaceId
-        ? conversation.messages.map((message) => message.id === messageToReplaceId ? assistantMessage : message)
-        : [...conversation.messages, assistantMessage],
+        ? conversation.messages.map((message) =>
+            message.id === messageToReplaceId
+              ? { ...assistantMessage, hasRevealed: true }
+              : message,
+          )
+        : [
+            ...conversation.messages,
+            {
+              ...assistantMessage,
+              // Only the first assistant answer in a conversation can reveal.
+              hasRevealed: conversation.messages.some((message) => message.role === 'assistant'),
+            },
+          ],
     }))
 
     try {
@@ -298,23 +352,17 @@ export function ChatPage() {
         conversationId,
         {
           onChunk: (chunk) => {
+            if (streamControllerRef.current !== controller) return
             streamedContentRef.current += chunk
-            flushSync(() => {
-              setWaitingForFirstChunk(false)
-              updateConversation(conversationId, (conversation) => ({
-                ...conversation,
-                messages: conversation.messages.map((message) =>
-                  message.id === assistantMessageId
-                    ? { ...message, content: `${message.content}${chunk}` }
-                    : message,
-                ),
-              }))
-            })
+            setWaitingForFirstChunk(false)
           },
-          onAgent: setLastAgent,
+          onAgent: (agent) => {
+            if (streamControllerRef.current === controller) setLastAgent(agent)
+          },
         },
         controller.signal,
       )
+      if (streamControllerRef.current !== controller) return
       setLastAgent(agent)
       consumeTokensForResponse(streamedContentRef.current)
       updateConversation(conversationId, (conversation) => ({
@@ -322,7 +370,7 @@ export function ChatPage() {
         specialist: agent,
         messages: conversation.messages.map((message) =>
           message.id === assistantMessageId
-            ? { ...message, agent, streaming: false, error: false }
+            ? { ...message, content: streamedContentRef.current, agent, streaming: false, error: false }
             : message,
         ),
       }))
@@ -354,15 +402,24 @@ export function ChatPage() {
         )
         setWaitingForFirstChunk(false)
       }
-      await syncConversation(conversationId)
       if (streamControllerRef.current === null) {
-        requestAnimationFrame(() => inputRef.current?.focus())
+        focusFrameRef.current = requestAnimationFrame(() => inputRef.current?.focus())
       }
     }
   }
 
-  const handleSendMessage = async (message: string) => {
+  const handleSendMessage = async (message: string, allowAgentSwitch = false) => {
     if (!activeConversation || streamingConversationId) return
+    if (
+      uploadedPdfs[activeConversation.id] &&
+      activeConversation.specialist.id === ethanSpecialist.id &&
+      !isPdfQuestion(message) &&
+      !allowAgentSwitch
+    ) {
+      setPendingPdfAgentSwitch(message)
+      return
+    }
+    setPendingPdfAgentSwitch(null)
     let targetConversationId = activeConversation.id
 
     // Show the user message and switch to chat view immediately — no waiting for
@@ -429,16 +486,18 @@ export function ChatPage() {
   const handleStop = () => streamControllerRef.current?.abort()
 
   const handleNewChat = async () => {
+    finalizePendingReveals(activeConversationId)
     handleStop()
     setInputValue('')
     setPdfUploadError(null)
+    setPendingPdfAgentSwitch(null)
     try {
       const conversation = normalizeConversation(await createConversation())
       setConversations((current) => [conversation, ...current])
       setActiveConversationId(conversation.id)
       setLastAgent(null)
       setIsWelcomeView(true)
-      requestAnimationFrame(() => inputRef.current?.focus())
+      focusFrameRef.current = requestAnimationFrame(() => inputRef.current?.focus())
     } catch (error) {
       setLoadError(errorMessage(error))
     }
@@ -474,9 +533,12 @@ export function ChatPage() {
   }
 
   const handleChatSelect = async (chatId: string) => {
+    finalizePendingReveals(activeConversationId)
+    handleStop()
     setActiveConversationId(chatId)
     setInputValue('')
     setLastAgent(null)
+    setPendingPdfAgentSwitch(null)
     setIsWelcomeView(false)
     await syncConversation(chatId)
   }
@@ -494,7 +556,11 @@ export function ChatPage() {
   }
 
   const isActiveStreaming = streamingConversationId === activeConversation.id
-  const displayedSpecialist = lastAgent ?? activeConversation.specialist ?? getDefaultSpecialist()
+  const activePdf = uploadedPdfs[activeConversation.id] ?? null
+  const displayedSpecialist =
+    activePdf && activeConversation.specialist.id === ethanSpecialist.id
+      ? ethanSpecialist
+      : lastAgent ?? activeConversation.specialist ?? getDefaultSpecialist()
   const liveAgents = specialistDefinitions
     .filter(({ id }) => id === displayedSpecialist.id)
     .map((agent) => ({
@@ -516,7 +582,45 @@ export function ChatPage() {
         />
       }
       composer={
-        <ChatInput
+        <>
+          {pendingPdfAgentSwitch ? (
+            <div className="mx-auto w-full max-w-[800px] px-3 sm:px-4 md:px-6">
+              <div
+                className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm"
+                style={{ background: 'var(--bg-container)', border: '1px solid var(--border-default)' }}
+              >
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  This question is not related to your PDF. Do you want to switch to the best agent?
+                </span>
+                <span className="flex shrink-0 gap-2">
+                  <button
+                    className="min-h-9 rounded-lg px-3 text-xs font-semibold"
+                    onClick={() => {
+                      const message = pendingPdfAgentSwitch
+                      updateConversation(activeConversation.id, (conversation) => ({
+                        ...conversation,
+                        specialist: getDefaultSpecialist(),
+                      }))
+                      void handleSendMessage(message, true)
+                    }}
+                    style={{ background: 'var(--accent-main)', color: 'var(--bg-base)' }}
+                    type="button"
+                  >
+                    Switch agent
+                  </button>
+                  <button
+                    className="min-h-9 rounded-lg px-3 text-xs font-semibold"
+                    onClick={() => void handleSendMessage(pendingPdfAgentSwitch, true)}
+                    style={{ background: 'var(--bg-container-high)', color: 'var(--text-primary)' }}
+                    type="button"
+                  >
+                    Keep Ethan
+                  </button>
+                </span>
+              </div>
+            </div>
+          ) : null}
+          <ChatInput
           disabled={Boolean(streamingConversationId) || isUploadingPdf}
           error={pdfUploadError}
           isStreaming={isActiveStreaming}
@@ -529,9 +633,10 @@ export function ChatPage() {
           onUploadPdf={(file) => void handleUploadPdf(file)}
           pdfUploadProgress={pdfUploadProgress}
           ref={inputRef}
-          uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
+          uploadedPdf={activePdf}
           value={inputValue}
-        />
+          />
+        </>
       }
       header={
         <ChatHeader
@@ -586,10 +691,11 @@ export function ChatPage() {
         isWelcomeView={isWelcomeView}
         messages={activeConversation.messages}
         onRegenerate={handleRetry}
+        onRevealComplete={markMessageRevealed}
         onSuggestedQuestion={handleSendMessage}
         specialist={displayedSpecialist}
         specialistName={displayedSpecialist.name}
-        uploadedPdf={uploadedPdfs[activeConversation.id] ?? null}
+        uploadedPdf={activePdf}
       />
     </ChatLayout>
   )

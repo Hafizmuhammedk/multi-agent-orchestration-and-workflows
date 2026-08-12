@@ -162,7 +162,7 @@ export function ChatLayout({
         color: 'var(--text-primary)',
         paddingTop: 'env(safe-area-inset-top)',
         paddingRight: 'env(safe-area-inset-right)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingBottom: 'max(0px, env(safe-area-inset-bottom))',
         paddingLeft: 'env(safe-area-inset-left)',
       }}
     >

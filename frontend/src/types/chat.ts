@@ -16,6 +16,8 @@ export interface Message {
   timestamp: string
   agent?: Agent | null
   streaming?: boolean
+  /** True once the client has finished this assistant message's one-time reveal. */
+  hasRevealed?: boolean
   error?: boolean
   attachments?: UploadedAttachment[]
 }
