@@ -25,7 +25,7 @@ export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
         el.style.boxShadow = ''
       }}
     >
-      <Search aria-hidden="true" className="size-4 shrink-0 opacity-50" />
+      <Search aria-hidden="true" className="size-4 shrink-0" style={{ color: 'var(--text-secondary)' }} />
       <span className="sr-only">Search chats</span>
       <input
         className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"

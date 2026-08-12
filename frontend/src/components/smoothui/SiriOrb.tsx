@@ -22,15 +22,15 @@ export const SiriOrb = ({
 
   return (
     <div 
-      className={cn("relative rounded-full flex items-center justify-center bg-background border border-border shadow-sm", className)}
-      style={{ width: size, height: size }}
+      className={cn("relative rounded-full flex items-center justify-center border shadow-xs", className)}
+      style={{ width: size, height: size, background: 'var(--bg-container)', borderColor: 'var(--border-default)' }}
     >
       <motion.div
         className="absolute inset-0 rounded-full"
         animate={{
           background: isActive
-            ? "radial-gradient(circle at 50% 50%, var(--color-blue-400), transparent 70%)"
-            : "radial-gradient(circle at 50% 50%, var(--color-gray-400), transparent 70%)",
+            ? "radial-gradient(circle at 50% 50%, #3b82f6, transparent 70%)"
+            : "radial-gradient(circle at 50% 50%, #9ca3af, transparent 70%)",
           scale: isActive ? [1, 1.2, 1] : 1,
           opacity: isActive ? [0.4, 0.8, 0.4] : 0.2
         }}
@@ -40,13 +40,13 @@ export const SiriOrb = ({
           ease: "easeInOut"
         }}
       />
-      <div className="absolute inset-[3px] rounded-full bg-background" />
+      <div className="absolute inset-[3px] rounded-full" style={{ background: 'var(--bg-container)' }} />
       <motion.div
         className="absolute inset-[4px] rounded-full"
         animate={{
           background: isActive
-            ? "radial-gradient(circle at 50% 50%, var(--color-blue-500), transparent 70%)"
-            : "radial-gradient(circle at 50% 50%, var(--color-gray-500), transparent 70%)",
+            ? "radial-gradient(circle at 50% 50%, #2563eb, transparent 70%)"
+            : "radial-gradient(circle at 50% 50%, #6b7280, transparent 70%)",
           scale: isActive ? [1, 1.1, 1] : 1,
           rotate: isActive ? [0, 180, 360] : 0
         }}
