@@ -15,6 +15,11 @@ export interface TextRevealProps {
    * always already visible on screen.
    */
   triggerOnMount?: boolean
+  /**
+   * Seconds to wait before the first word/character begins to reveal.
+   * Defaults to 2 for a slow, cinematic feel on chat messages.
+   */
+  initialDelay?: number
   className?: string
   style?: React.CSSProperties
 }
@@ -38,10 +43,11 @@ export function TextReveal({
   children,
   as = 'p',
   splitBy = 'words',
-  staggerDelay = 0.03,
-  duration = 0.4,
+  staggerDelay = 0.04,
+  duration = 0.65,
   once = true,
   triggerOnMount = false,
+  initialDelay = 2,
   className = '',
   style,
 }: TextRevealProps) {
@@ -71,7 +77,10 @@ export function TextReveal({
     hidden: { opacity: 1 },
     visible: {
       opacity: 1,
-      transition: { staggerChildren: staggerDelay },
+      transition: {
+        staggerChildren: staggerDelay,
+        delayChildren: initialDelay,
+      },
     },
   }
 

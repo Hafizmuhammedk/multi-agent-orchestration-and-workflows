@@ -50,7 +50,7 @@ export function MessageList({
       }}
     >
       <AIConversation className="flex-1 h-full w-full" contentKey={contentKey}>
-        <div className="mx-auto flex min-h-full w-full max-w-[840px] flex-col px-3 py-5 sm:px-6 gap-4">
+        <div className="mx-auto flex min-h-full w-full max-w-[640px] flex-col px-3 pt-[72px] pb-40 sm:px-6 gap-4">
           {isWelcomeView ? (
             <SuggestedQuestions onSelect={onSuggestedQuestion} />
           ) : (
@@ -93,6 +93,7 @@ export function MessageList({
                     role={message.role}
                     specialistName={message.agent?.name ?? specialistName}
                     timestamp={message.timestamp}
+                    responseTime={message.responseTime}
                   />
                 ))
               )}

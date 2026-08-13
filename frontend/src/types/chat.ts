@@ -20,6 +20,7 @@ export interface Message {
   hasRevealed?: boolean
   error?: boolean
   attachments?: UploadedAttachment[]
+  responseTime?: number
 }
 
 export type ChatMessage = Message

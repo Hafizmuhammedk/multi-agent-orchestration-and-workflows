@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useTokens } from '../contexts/TokenContext'
-import { AgentPanel } from '../components/AgentPanel'
 import { ChatHeader } from '../components/ChatHeader'
 import { ChatInput, type ChatInputHandle } from '../components/ChatInput'
 import { MessageList } from '../components/MessageList'
@@ -16,11 +15,10 @@ import {
   streamMessage,
   uploadRagFile,
 } from '../services/chatApi'
-import { getDefaultSpecialist, specialistDefinitions } from '../types/agent'
+import { getDefaultSpecialist } from '../types/agent'
 import type { APIError, Agent, Conversation, Message, RagUploadResponse } from '../types/chat'
 
 const sidebarSessionKey = 'ai-assistant-sidebar-open'
-const agentPanelSessionKey = 'ai-assistant-agent-panel-open'
 const uploadedDocumentsKeyPrefix = 'ai-assistant-uploaded-documents'
 const ethanSpecialist: Agent = { id: 'web-mentor', name: 'Ethan', role: 'PDF RAG Agent' }
 const pdfQuestionPattern = /\b(pdf|document|file|attachment|resume|cv|page|pages|section|skill|skills|experience|education|date|dates|name|summary|summarize|extract|listed|mentioned|uploaded)\b/i
@@ -114,11 +112,8 @@ export function ChatPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isWelcomeView, setIsWelcomeView] = useState(true)
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => storedBoolean(sidebarSessionKey, true))
-  const [isAgentPanelOpen, setIsAgentPanelOpen] = useState(false)
   const [isDesktopViewport, setIsDesktopViewport] = useState(() => viewportMatches('(min-width: 768px)'))
-  const [isLargeViewport, setIsLargeViewport] = useState(() => viewportMatches('(min-width: 1280px)'))
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
-  const [isMobileAgentPanelOpen, setIsMobileAgentPanelOpen] = useState(false)
   const [streamingConversationId, setStreamingConversationId] = useState<string | null>(null)
   const [waitingForFirstChunk, setWaitingForFirstChunk] = useState(false)
   const [lastAgent, setLastAgent] = useState<Agent | null>(null)
@@ -134,7 +129,6 @@ export function ChatPage() {
 
   const inputRef = useRef<ChatInputHandle>(null)
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
-  const agentPanelToggleRef = useRef<HTMLButtonElement>(null)
   const streamControllerRef = useRef<AbortController | null>(null)
   const streamedContentRef = useRef<string>('')
   const focusFrameRef = useRef<number | null>(null)
@@ -142,10 +136,6 @@ export function ChatPage() {
   useEffect(() => {
     sessionStorage.setItem(sidebarSessionKey, String(isSidebarOpen))
   }, [isSidebarOpen])
-
-  useEffect(() => {
-    sessionStorage.setItem(agentPanelSessionKey, String(isAgentPanelOpen))
-  }, [isAgentPanelOpen])
 
   useEffect(() => {
     localStorage.setItem(
@@ -156,20 +146,13 @@ export function ChatPage() {
 
 useEffect(() => {
   const desktop = window.matchMedia('(min-width: 768px)')
-  const large = window.matchMedia('(min-width: 1280px)')
   const updateDesktop = (event: MediaQueryListEvent) => {
     setIsDesktopViewport(event.matches)
     setIsMobileSidebarOpen(false)
   }
-  const updateLarge = (event: MediaQueryListEvent) => {
-    setIsLargeViewport(event.matches)
-    setIsMobileAgentPanelOpen(false)
-  }
   desktop.addEventListener('change', updateDesktop)
-  large.addEventListener('change', updateLarge)
   return () => {
     desktop.removeEventListener('change', updateDesktop)
-    large.removeEventListener('change', updateLarge)
   }
 }, [])
 
@@ -263,6 +246,23 @@ const historyEntries = useMemo<ChatHistoryEntry[]>(
   [conversations],
 )
 
+const handleRemovePdf = () => {
+  if (!activeConversation) return
+  const conversationId = activeConversation.id
+  // Clear the PDF from local state
+  setUploadedPdfs((current) => {
+    const next = { ...current }
+    delete next[conversationId]
+    return next
+  })
+  // Reset specialist back to default
+  updateConversation(conversationId, (conversation) => ({
+    ...conversation,
+    specialist: getDefaultSpecialist(),
+  }))
+  setLastAgent(null)
+}
+
 const handleUploadPdf = async (file: File) => {
   if (isUploadingPdf || streamingConversationId) return
   setIsUploadingPdf(true)
@@ -347,6 +347,7 @@ const requestAssistant = async (
       ],
   }))
 
+  const startTime = Date.now()
   try {
     const agent = await streamMessage(
       prompt,
@@ -364,6 +365,7 @@ const requestAssistant = async (
       controller.signal,
     )
     if (streamControllerRef.current !== controller) return
+    const responseTimeSec = (Date.now() - startTime) / 1000
     setLastAgent(agent)
     consumeTokensForResponse(streamedContentRef.current)
     updateConversation(conversationId, (conversation) => ({
@@ -371,7 +373,14 @@ const requestAssistant = async (
       specialist: agent,
       messages: conversation.messages.map((message) =>
         message.id === assistantMessageId
-          ? { ...message, content: streamedContentRef.current, agent, streaming: false, error: false }
+          ? {
+              ...message,
+              content: streamedContentRef.current,
+              agent,
+              streaming: false,
+              error: false,
+              responseTime: parseFloat(responseTimeSec.toFixed(1)),
+            }
           : message,
       ),
     }))
@@ -425,7 +434,6 @@ const handleSendMessage = async (message: string, allowAgentSwitch = false) => {
 
   consumeTokensForMessage(message)
   setIsWelcomeView(false)
-  setIsAgentPanelOpen(true)
   const userMessage: Message = {
     id: createId('user'),
     role: 'user',
@@ -570,142 +578,112 @@ const displayedSpecialist =
   activePdf && activeConversation.specialist.id === ethanSpecialist.id
     ? ethanSpecialist
     : lastAgent ?? activeConversation.specialist ?? getDefaultSpecialist()
-const liveAgents = specialistDefinitions
-  .filter(({ id }) => id === displayedSpecialist.id)
-  .map((agent) => ({
-    ...agent,
-    status: isActiveStreaming ? ('responding' as const) : ('completed' as const),
-  }))
 
 return (
-      <ChatLayout
-        agentPanel={
-          <AgentPanel
-            activeAgentId={displayedSpecialist.id}
-            activities={[]}
-            agents={liveAgents}
-            isEthanUploading={isUploadingPdf}
-            onClose={() => setIsMobileAgentPanelOpen(false)}
-            phase={isActiveStreaming ? 'responding' : 'completed'}
-            visibleAgentIds={[displayedSpecialist.id]}
-          />
-        }
-        composer={
-          <>
-            {pendingPdfAgentSwitch ? (
-              <div className="mx-auto w-full max-w-[800px] px-3 sm:px-4 md:px-6">
-                <div
-                  className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm"
-                  style={{ background: 'var(--bg-container)', border: '1px solid var(--border-default)' }}
+  <ChatLayout
+    composer={
+      <>
+        {pendingPdfAgentSwitch ? (
+          <div className="mx-auto w-full max-w-[800px] px-3 sm:px-4 md:px-6">
+            <div
+              className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm"
+              style={{ background: 'var(--bg-container)', border: '1px solid var(--border-default)' }}
+            >
+              <span style={{ color: 'var(--text-secondary)' }}>
+                This question is not related to your PDF. Do you want to switch to the best agent?
+              </span>
+              <span className="flex shrink-0 gap-2">
+                <button
+                  className="min-h-9 rounded-lg px-3 text-xs font-semibold"
+                  onClick={() => {
+                    const message = pendingPdfAgentSwitch
+                    updateConversation(activeConversation.id, (conversation) => ({
+                      ...conversation,
+                      specialist: getDefaultSpecialist(),
+                    }))
+                    void handleSendMessage(message, true)
+                  }}
+                  style={{ background: 'var(--accent-main)', color: 'var(--bg-base)' }}
+                  type="button"
                 >
-                  <span style={{ color: 'var(--text-secondary)' }}>
-                    This question is not related to your PDF. Do you want to switch to the best agent?
-                  </span>
-                  <span className="flex shrink-0 gap-2">
-                    <button
-                      className="min-h-9 rounded-lg px-3 text-xs font-semibold"
-                      onClick={() => {
-                        const message = pendingPdfAgentSwitch
-                        updateConversation(activeConversation.id, (conversation) => ({
-                          ...conversation,
-                          specialist: getDefaultSpecialist(),
-                        }))
-                        void handleSendMessage(message, true)
-                      }}
-                      style={{ background: 'var(--accent-main)', color: 'var(--bg-base)' }}
-                      type="button"
-                    >
-                      Switch agent
-                    </button>
-                    <button
-                      className="min-h-9 rounded-lg px-3 text-xs font-semibold"
-                      onClick={() => void handleSendMessage(pendingPdfAgentSwitch, true)}
-                      style={{ background: 'var(--bg-container-high)', color: 'var(--text-primary)' }}
-                      type="button"
-                    >
-                      Keep Ethan
-                    </button>
-                  </span>
-                </div>
-              </div>
-            ) : null}
-            <ChatInput
-              disabled={Boolean(streamingConversationId) || isUploadingPdf || isCreatingChat}
-              error={pdfUploadError}
-              isStreaming={isActiveStreaming}
-              isUploadingPdf={isUploadingPdf}
-              key={activeConversation.id}
-              onChange={setInputValue}
-              onClearError={() => setPdfUploadError(null)}
-              onSend={handleSendMessage}
-              onStop={handleStop}
-              onUploadPdf={(file) => void handleUploadPdf(file)}
-              pdfUploadProgress={pdfUploadProgress}
-              ref={inputRef}
-              uploadedPdf={activePdf}
-              value={inputValue}
-            />
-          </>
-        }
-        header={
-          <ChatHeader
-            agentPanelControls={isLargeViewport ? 'live-ai-specialists' : 'mobile-live-ai-specialists'}
-            agentPanelToggleRef={agentPanelToggleRef}
-            isAgentPanelOpen={isLargeViewport ? isAgentPanelOpen : isMobileAgentPanelOpen}
-            isSidebarOpen={isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen}
-            onToggleAgentPanel={() => {
-              if (isLargeViewport) setIsAgentPanelOpen((current) => !current)
-              else {
-                setIsMobileSidebarOpen(false)
-                setIsMobileAgentPanelOpen((current) => !current)
-              }
-            }}
-            onToggleSidebar={() => {
-              if (isDesktopViewport) setIsSidebarOpen((current) => !current)
-              else {
-                setIsMobileAgentPanelOpen(false)
-                setIsMobileSidebarOpen((current) => !current)
-              }
-            }}
-            sidebarToggleRef={sidebarToggleRef}
-            specialist={displayedSpecialist}
-            status={isActiveStreaming ? (waitingForFirstChunk ? 'connecting' : 'responding') : 'online'}
-          />
-        }
-        isAgentPanelOpen={isAgentPanelOpen}
-        isMobileAgentPanelOpen={isMobileAgentPanelOpen}
-        isMobileSidebarOpen={isMobileSidebarOpen}
-        isSidebarOpen={isSidebarOpen}
-        onAgentPanelClose={() => setIsAgentPanelOpen(false)}
-        onMobileAgentPanelClose={() => setIsMobileAgentPanelOpen(false)}
-        onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
-        onSidebarClose={() => setIsSidebarOpen(false)}
-        sidebar={
-          <Sidebar
-            activeChatId={activeConversation.id}
-            chats={historyEntries}
-            onChatDelete={(id) => void handleDeleteChat(id)}
-            onChatRename={(id, title) => void handleRenameChat(id, title)}
-            onChatSelect={(id) => void handleChatSelect(id)}
-            onClose={() => setIsMobileSidebarOpen(false)}
-            onNewChat={() => void handleNewChat()}
-          />
-        }
-        sidebarToggleRef={sidebarToggleRef}
-        agentPanelToggleRef={agentPanelToggleRef}
-      >
-        <MessageList
-          conversationId={activeConversation.id}
-          isTyping={isActiveStreaming && waitingForFirstChunk}
-          isWelcomeView={isWelcomeView}
-          messages={activeConversation.messages}
-          onRegenerate={handleRetry}
-          onRevealComplete={markMessageRevealed}
-          onSuggestedQuestion={handleSendMessage}
-          specialist={displayedSpecialist}
-          specialistName={displayedSpecialist.name}
+                  Switch agent
+                </button>
+                <button
+                  className="min-h-9 rounded-lg px-3 text-xs font-semibold"
+                  onClick={() => void handleSendMessage(pendingPdfAgentSwitch, true)}
+                  style={{ background: 'var(--bg-container-high)', color: 'var(--text-primary)' }}
+                  type="button"
+                >
+                  Keep Ethan
+                </button>
+              </span>
+            </div>
+          </div>
+        ) : null}
+        <ChatInput
+          disabled={Boolean(streamingConversationId) || isUploadingPdf || isCreatingChat}
+          error={pdfUploadError}
+          hasPdf={Boolean(activePdf)}
+          isStreaming={isActiveStreaming}
+          isUploadingPdf={isUploadingPdf}
+          key={activeConversation.id}
+          onChange={setInputValue}
+          onClearError={() => setPdfUploadError(null)}
+          onRemovePdf={handleRemovePdf}
+          onSend={handleSendMessage}
+          onStop={handleStop}
+          onUploadPdf={(file) => void handleUploadPdf(file)}
+          pdfUploadProgress={pdfUploadProgress}
+          ref={inputRef}
           uploadedPdf={activePdf}
+          value={inputValue}
         />
-      </ChatLayout>
+      </>
+    }
+    header={
+      <ChatHeader
+        isSidebarOpen={isDesktopViewport ? isSidebarOpen : isMobileSidebarOpen}
+        onToggleSidebar={() => {
+          if (isDesktopViewport) setIsSidebarOpen((current) => !current)
+          else {
+            setIsMobileSidebarOpen((current) => !current)
+          }
+        }}
+        sidebarToggleRef={sidebarToggleRef}
+        specialist={displayedSpecialist}
+        status={isActiveStreaming ? (waitingForFirstChunk ? 'connecting' : 'responding') : 'online'}
+      />
+    }
+    isMobileSidebarOpen={isMobileSidebarOpen}
+    isSidebarOpen={isSidebarOpen}
+    onMobileSidebarClose={() => setIsMobileSidebarOpen(false)}
+    onSidebarClose={() => setIsSidebarOpen(false)}
+    sidebar={
+      <Sidebar
+        activeChatId={activeConversation.id}
+        chats={historyEntries}
+        currentSpecialist={displayedSpecialist}
+        onChatDelete={(id) => void handleDeleteChat(id)}
+        onChatRename={(id, title) => void handleRenameChat(id, title)}
+        onChatSelect={(id) => void handleChatSelect(id)}
+        onClose={() => setIsMobileSidebarOpen(false)}
+        onNewChat={() => void handleNewChat()}
+      />
+    }
+    sidebarToggleRef={sidebarToggleRef}
+  >
+    <MessageList
+      conversationId={activeConversation.id}
+      isTyping={isActiveStreaming && waitingForFirstChunk}
+      isWelcomeView={isWelcomeView}
+      messages={activeConversation.messages}
+      onRegenerate={handleRetry}
+      onRevealComplete={markMessageRevealed}
+      onSuggestedQuestion={handleSendMessage}
+      specialist={displayedSpecialist}
+      specialistName={displayedSpecialist.name}
+      uploadedPdf={activePdf}
+    />
+  </ChatLayout>
 )
 }

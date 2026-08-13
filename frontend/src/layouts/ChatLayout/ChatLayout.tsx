@@ -303,12 +303,24 @@ export function ChatLayout({
 
         {/* Main content */}
         <main
-          className="flex min-w-0 flex-1 flex-col overflow-hidden"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden relative"
           style={{ background: 'var(--bg-base)' }}
         >
-          {header ? <div className="h-16 shrink-0">{header}</div> : null}
-          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-          {composer ? <div className="shrink-0">{composer}</div> : null}
+          {header ? (
+            <div className="absolute top-0 left-0 right-0 h-16 z-30 pointer-events-none">
+              <div className="pointer-events-auto h-full w-full">
+                {header}
+              </div>
+            </div>
+          ) : null}
+          <div className="h-full w-full min-h-0 flex-1 relative">{children}</div>
+          {composer ? (
+            <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
+              <div className="pointer-events-auto">
+                {composer}
+              </div>
+            </div>
+          ) : null}
           {mobileNavigation ? (
             <div className="shrink-0 md:hidden">{mobileNavigation}</div>
           ) : null}

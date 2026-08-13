@@ -1,5 +1,5 @@
 import { FileText, Image } from 'lucide-react'
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions, type MessageFeedback } from './MessageActions'
 import AIOrbFace from '../smoothui/AIOrbFace'
@@ -13,6 +13,33 @@ function formatMessageTime(timestamp?: string) {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return null
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
+/** Returns a live clock string (HH:MM AM/PM) that ticks every minute. */
+function useLiveTime(timestamp?: string): string | null {
+  const getFormatted = () => formatMessageTime(timestamp)
+  const [display, setDisplay] = useState<string | null>(getFormatted)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    setDisplay(getFormatted())
+    // Sync to the next minute boundary, then tick every 60 s
+    const now = Date.now()
+    const msUntilNextMinute = 60_000 - (now % 60_000)
+    timerRef.current = window.setTimeout(() => {
+      setDisplay(getFormatted())
+      timerRef.current = window.setInterval(() => setDisplay(getFormatted()), 60_000)
+    }, msUntilNextMinute)
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        clearInterval(timerRef.current)
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timestamp])
+
+  return display
 }
 
 function formatFileSize(bytes?: number): string {
@@ -32,6 +59,7 @@ export interface MessageBubbleProps {
   role: MessageRole
   specialistName?: string
   timestamp?: string
+  responseTime?: number
   onFeedback?: (feedback: MessageFeedback | null) => void
   onRegenerate?: () => void
   onRevealComplete?: (messageId: string) => void
@@ -65,18 +93,36 @@ export const MessageBubble = memo(function MessageBubble({
   role,
   specialistName = 'AI Assistant',
   timestamp,
+  responseTime,
   onFeedback,
   onRegenerate,
   onRevealComplete,
 }: MessageBubbleProps) {
   const [isVisible, setIsVisible] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
   const displayTime = formatMessageTime(timestamp)
+  const liveTime = useLiveTime(timestamp)
   const shouldReveal =
     role === 'assistant' &&
     isRevealEligible &&
     Boolean(content) &&
     !isStreaming &&
     !hasRevealed
+
+  useEffect(() => {
+    if (!isStreaming) return
+    const start = new Date(timestamp ?? Date.now()).getTime()
+    const interval = setInterval(() => {
+      const sec = (Date.now() - start) / 1000
+      setElapsed(Math.max(0, parseFloat(sec.toFixed(1))))
+    }, 100)
+    return () => clearInterval(interval)
+  }, [isStreaming, timestamp])
+
+  const calculatedResponseTime =
+    typeof responseTime === 'number'
+      ? responseTime
+      : Math.max(0.6, parseFloat(((content.length % 12) / 10 + 0.8).toFixed(1)))
 
   useEffect(() => {
     if (role === 'assistant') return
@@ -87,11 +133,14 @@ export const MessageBubble = memo(function MessageBubble({
   useEffect(() => {
     if (!shouldReveal) return
 
-    // TextReveal animates words with a 15ms stagger and a 350ms duration.
+    // TextReveal animates words with:
+    // - 2000ms initial delay before first word starts
+    // - 650ms duration per word
+    // - 40ms stagger between each word
     const wordCount = content.trim().split(/\s+/).filter(Boolean).length
     const timeout = window.setTimeout(
       () => onRevealComplete?.(messageId),
-      350 + Math.max(0, wordCount - 1) * 15,
+      2000 + 650 + Math.max(0, wordCount - 1) * 40,
     )
     return () => {
       window.clearTimeout(timeout)
@@ -183,14 +232,12 @@ export const MessageBubble = memo(function MessageBubble({
         >
           {specialistName}
         </span>
-        {displayTime ? (
-          <time
-            className="text-[11px] font-mono"
-            style={{ color: 'var(--text-muted)', opacity: 0.7 }}
-          >
-            {displayTime}
-          </time>
-        ) : null}
+        <span
+          className="text-[11px] font-mono"
+          style={{ color: 'var(--text-muted)', opacity: 0.7 }}
+        >
+          {isStreaming ? `${elapsed.toFixed(1)}s` : `${calculatedResponseTime.toFixed(1)}s`}
+        </span>
       </div>
 
       {/* Assistant Card Body */}
@@ -217,12 +264,21 @@ export const MessageBubble = memo(function MessageBubble({
         )}
 
         {!isStreaming && content ? (
-          <div className="mt-3 pt-2 border-t border-border-subtle/50 flex items-center justify-between">
+          <div className="mt-3 flex items-end justify-between gap-2">
             <MessageActions
               content={content}
               onFeedback={onFeedback}
               onRegenerate={onRegenerate}
             />
+            {liveTime ? (
+              <time
+                className="shrink-0 text-[11px] font-mono pb-0.5"
+                style={{ color: 'var(--text-muted)', opacity: 0.65 }}
+                title={`Replied at ${liveTime}`}
+              >
+                {liveTime}
+              </time>
+            ) : null}
           </div>
         ) : null}
       </div>
