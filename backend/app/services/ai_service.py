@@ -18,6 +18,7 @@ from app.core.database import get_agent_database
 from app.core.logger import get_logger
 from app.core.observability import observe_chat, observe_generation, trace_output
 from app.core.paths import rag_session_dir
+from app.core.security import DEFAULT_OWNER_ID
 from app.schemas.chat import Agent
 from app.services.agent_router import route_agent
 from app.services.contact_authorization import contact_authorization_service
@@ -56,7 +57,7 @@ DOCUMENT_REVISION_TTL_SECONDS = max(
     CONVERSATION_CACHE_TTL_SECONDS,
     LLM_CACHE_TTL_SECONDS + 60,
 )
-CACHE_VERSION = "llm-response-v6"
+CACHE_VERSION = "llm-response-v7-owner-scoped"
 try:
     STREAM_WORDS_PER_CHUNK = max(
         1,
@@ -213,24 +214,35 @@ def _session_cache_scope(session_id: str) -> str:
     return hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
 
 
+def _owner_cache_scope(owner_id: str) -> str:
+    return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:20]
+
+
 def _cache_key(
     message: str,
     session_id: str,
     context_fingerprint: str | None,
     document_revision: int = 0,
+    owner_id: str = DEFAULT_OWNER_ID,
 ) -> str:
     payload = {
         "version": CACHE_VERSION,
         "model": os.getenv("model", ""),
         "message": " ".join(message.split()),
         "context": context_fingerprint or "",
+        "owner": owner_id,
         "session": session_id,
         "document_revision": document_revision,
     }
     digest = hashlib.sha256(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     ).hexdigest()
-    return redis_service.key("llm_cache", _session_cache_scope(session_id), digest)
+    return redis_service.key(
+        "llm_cache",
+        _owner_cache_scope(owner_id),
+        _session_cache_scope(session_id),
+        digest,
+    )
 
 
 def _session_context_key(session_id: str) -> str:
@@ -385,6 +397,9 @@ class AIService:
             _document_revision_key(session_id),
         )
         redis_service.delete_pattern_required(
+            redis_service.key("llm_cache", "*", _session_cache_scope(session_id), "*")
+        )
+        redis_service.delete_pattern_required(
             redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         try:
@@ -411,6 +426,9 @@ class AIService:
             _document_revision_key(session_id),
             {"revision": revision},
             ttl_seconds=DOCUMENT_REVISION_TTL_SECONDS,
+        )
+        redis_service.delete_pattern(
+            redis_service.key("llm_cache", "*", _session_cache_scope(session_id), "*")
         )
         redis_service.delete_pattern(
             redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
@@ -516,6 +534,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent] | None:
         if not LLM_CACHE_ENABLED:
             return None
@@ -529,6 +548,7 @@ class AIService:
                 session_id,
                 context_fingerprint,
                 self.get_document_revision(session_id),
+                owner_id,
             )
         )
         if not cached:
@@ -554,12 +574,18 @@ class AIService:
         self,
         message: str,
         session_id: str,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent] | None:
         """Check Redis before downstream work when session state is available."""
         context_fingerprint = self.get_session_context_fingerprint(session_id)
         if context_fingerprint is None:
             return None
-        return self.get_cached_response(message, session_id, context_fingerprint)
+        return self.get_cached_response(
+            message,
+            session_id,
+            context_fingerprint,
+            owner_id,
+        )
 
     def set_cached_response(
         self,
@@ -568,6 +594,7 @@ class AIService:
         context_fingerprint: str | None,
         response: str,
         agent: Agent,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> None:
         if not LLM_CACHE_ENABLED or not response:
             return
@@ -582,6 +609,7 @@ class AIService:
                 session_id,
                 context_fingerprint,
                 self.get_document_revision(session_id),
+                owner_id,
             ),
             {
                 "response": response,
@@ -595,6 +623,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent]:
         """Trace and run one selected specialist."""
         with observe_chat(
@@ -606,6 +635,7 @@ class AIService:
                 message,
                 session_id,
                 context_fingerprint,
+                owner_id,
             )
             observation.update(
                 output=trace_output(response),
@@ -618,6 +648,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent]:
         """Run one selected specialist and return its response and identity."""
         cached = await asyncio.to_thread(
@@ -625,6 +656,7 @@ class AIService:
             message,
             session_id,
             context_fingerprint,
+            owner_id,
         )
         if cached:
             return cached
@@ -673,6 +705,7 @@ class AIService:
                 context_fingerprint,
                 direct_fee_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "chat() delivered direct Airtable fee response - %d chars",
@@ -700,6 +733,7 @@ class AIService:
                 context_fingerprint,
                 direct_course_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "chat() delivered direct Airtable course response - %d chars",
@@ -721,6 +755,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
             return full_response, selected_agent
 
@@ -767,6 +802,7 @@ class AIService:
             context_fingerprint,
             full_response,
             selected_agent,
+            owner_id,
         )
         if not full_response:
             full_response = (
@@ -780,6 +816,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Trace one specialist and normalize all output to whole-word chunks."""
         response_chunks: list[str] = []
@@ -794,6 +831,7 @@ class AIService:
                 message,
                 session_id,
                 context_fingerprint,
+                owner_id,
             ):
                 if chunk:
                     response_chunks.append(chunk)
@@ -818,6 +856,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Run one selected specialist and yield its content and identity."""
         cached = await asyncio.to_thread(
@@ -825,6 +864,7 @@ class AIService:
             message,
             session_id,
             context_fingerprint,
+            owner_id,
         )
         if cached:
             response, agent = cached
@@ -880,6 +920,7 @@ class AIService:
                 context_fingerprint,
                 direct_fee_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "stream() delivered direct Airtable fee response - %d chars",
@@ -910,6 +951,7 @@ class AIService:
                 context_fingerprint,
                 direct_course_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "stream() delivered direct Airtable course response - %d chars",
@@ -938,6 +980,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
             yield "", selected_agent
             return
@@ -993,6 +1036,7 @@ class AIService:
                     context_fingerprint,
                     full_response,
                     selected_agent,
+                    owner_id,
                 )
             else:
                 fallback = (
@@ -1040,6 +1084,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
         else:
             fallback = (

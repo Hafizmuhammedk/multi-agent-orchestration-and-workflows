@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from tests.support import configure_test_environment
@@ -7,6 +9,7 @@ configure_test_environment()
 from unittest.mock import patch
 
 from app.core.database import (
+    create_database_engine,
     database_url_from_parts,
     get_database_url,
     normalize_database_url,
@@ -104,6 +107,21 @@ class DatabaseConfigurationTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "DB_USER, DB_PASSWORD"):
                 database_url_from_parts()
+
+    def test_sqlite_engine_creates_missing_database_parent(self):
+        with TemporaryDirectory() as directory:
+            database_path = Path(directory) / "missing" / "runtime" / "test.db"
+
+            engine = create_database_engine(
+                f"sqlite+pysqlite:///{database_path.as_posix()}"
+            )
+            try:
+                with engine.begin() as connection:
+                    connection.exec_driver_sql("SELECT 1")
+            finally:
+                engine.dispose()
+
+            self.assertTrue(database_path.is_file())
 
 
 if __name__ == "__main__":

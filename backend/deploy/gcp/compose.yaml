@@ -46,7 +46,11 @@ services:
     volumes:
       - backend_tmp:/app/tmp
       - backend_logs:/app/logs
-      - /opt/mentrex/backend/token.json:/app/token.json
+      - type: bind
+        source: /opt/mentrex/backend/token.json
+        target: /app/token.json
+        bind:
+          create_host_path: false
 
 volumes:
   backend_tmp:
