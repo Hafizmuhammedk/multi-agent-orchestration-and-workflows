@@ -2,7 +2,7 @@ import { FileText, Image } from 'lucide-react'
 import { memo, useEffect, useState } from 'react'
 import { MarkdownContent } from './MarkdownContent'
 import { MessageActions, type MessageFeedback } from './MessageActions'
-import SiriOrb from '../smoothui/SiriOrb'
+import AIOrbFace from '../smoothui/AIOrbFace'
 import AILoader from '../smoothui/AILoader'
 import type { UploadedAttachment } from '../../types/chat'
 
@@ -172,7 +172,11 @@ export const MessageBubble = memo(function MessageBubble({
     >
       {/* AI Specialist Header Row */}
       <div className="mb-2 flex items-center gap-2 px-1">
-        <SiriOrb size="22px" state={isStreaming ? 'streaming' : 'done'} />
+        <AIOrbFace
+          gaze={false}
+          size={22}
+          state={isStreaming ? 'streaming' : 'done'}
+        />
         <span
           className="text-xs font-semibold tracking-tight flex items-center gap-1.5"
           style={{ color: 'var(--text-primary)' }}
