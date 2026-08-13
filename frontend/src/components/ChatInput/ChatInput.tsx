@@ -101,7 +101,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="mx-auto w-full max-w-[768px]">
+      <div className="mx-auto w-full max-w-[700px] sm:max-w-[720px]">
         {(uploadedPdf || isUploadingPdf) ? (
           <div
             className="mb-2 flex min-h-10 items-center gap-3 rounded-full px-4 py-2 border shadow-xs transition-all"
@@ -157,7 +157,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
         {/* Skiper82 Pill Input Container */}
         <div
-          className="relative flex items-center rounded-[26px] p-2 pl-3.5 pr-2 transition-all duration-200"
+          className="relative flex items-center rounded-[26px] p-1.5 pl-3 pr-1.5 transition-all duration-200"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-default)',
@@ -189,7 +189,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
           <textarea
             aria-label="Message AI Assistant"
-            className="max-h-32 min-h-[38px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-3 py-1.5 text-base leading-relaxed outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+            className="max-h-28 min-h-[36px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2.5 py-1 text-base leading-relaxed outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
             disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}

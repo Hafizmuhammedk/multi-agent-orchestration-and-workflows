@@ -126,6 +126,7 @@ export function ChatPage() {
     loadUploadedDocuments(ownerStorageId),
   )
   const [isUploadingPdf, setIsUploadingPdf] = useState(false)
+  const [isCreatingChat, setIsCreatingChat] = useState(false)
   const [pdfUploadProgress, setPdfUploadProgress] = useState(0)
   const [pdfUploadError, setPdfUploadError] = useState<string | null>(null)
   const [pendingPdfAgentSwitch, setPendingPdfAgentSwitch] = useState<string | null>(null)
@@ -486,16 +487,28 @@ const handleNewChat = async () => {
   setInputValue('')
   setPdfUploadError(null)
   setPendingPdfAgentSwitch(null)
+  setIsCreatingChat(true)
+  const localConversation = createInitialLocalConversation()
+  // Show the new empty chat immediately. The server-backed ID replaces this
+  // placeholder once creation finishes, so a slow request never leaves the
+  // previous conversation visibly selected.
+  setConversations((current) => [localConversation, ...current])
+  setActiveConversationId(localConversation.id)
+  setLastAgent(null)
+  setIsWelcomeView(true)
+  focusFrameRef.current = requestAnimationFrame(() => inputRef.current?.focus())
   try {
     const conversation = normalizeConversation(await createConversation())
-    setConversations((current) => [conversation, ...current])
+    setConversations((current) => current.map((item) =>
+      item.id === localConversation.id ? conversation : item,
+    ))
     setActiveConversationId(conversation.id)
-    setLastAgent(null)
-    setIsWelcomeView(true)
-    setIsAgentPanelOpen(false)
-    focusFrameRef.current = requestAnimationFrame(() => inputRef.current?.focus())
   } catch (error) {
+    // Keep the local placeholder usable; sending its first message already
+    // follows the existing create-and-replace path.
     setLoadError(errorMessage(error))
+  } finally {
+    setIsCreatingChat(false)
   }
 }
 
@@ -617,7 +630,7 @@ return (
               </div>
             ) : null}
             <ChatInput
-              disabled={Boolean(streamingConversationId) || isUploadingPdf}
+              disabled={Boolean(streamingConversationId) || isUploadingPdf || isCreatingChat}
               error={pdfUploadError}
               isStreaming={isActiveStreaming}
               isUploadingPdf={isUploadingPdf}
