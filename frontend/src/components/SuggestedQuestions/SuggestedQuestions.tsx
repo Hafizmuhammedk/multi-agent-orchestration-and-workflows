@@ -1,10 +1,8 @@
 import {
   BriefcaseBusiness,
   CircleDollarSign,
-  CodeXml,
   Compass,
   FileCheck2,
-  Server,
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -21,24 +19,6 @@ interface SuggestedQuestion {
 }
 
 const suggestedQuestions: SuggestedQuestion[] = [
-  {
-    title: 'React',
-    prompt: 'Explain React concepts with practical examples.',
-    description: 'Components, hooks, state, and modern patterns.',
-    icon: CodeXml,
-    gradient: 'linear-gradient(135deg, rgba(96,165,250,0.12) 0%, rgba(59,130,246,0.06) 100%)',
-    glowColor: 'rgba(96,165,250,0.2)',
-    iconColor: '#60a5fa',
-  },
-  {
-    title: 'Node.js',
-    prompt: 'Create a practical Node.js learning plan for me.',
-    description: 'APIs, asynchronous code, databases, and deployment.',
-    icon: Server,
-    gradient: 'linear-gradient(135deg, rgba(52,211,153,0.12) 0%, rgba(16,185,129,0.06) 100%)',
-    glowColor: 'rgba(52,211,153,0.2)',
-    iconColor: '#34d399',
-  },
   {
     title: 'Admissions',
     prompt: 'Explain the admission process and required documents.',
@@ -90,22 +70,22 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
       aria-labelledby="suggestions-title"
     >
       {/* Welcome header */}
-      <div className="mb-10 text-center">
+      <div className="mb-8 text-center">
         {/* Ambient glow behind logo */}
-        <div className="relative mb-6 inline-flex items-center justify-center">
+        <div className="relative mb-5 inline-flex items-center justify-center">
           <div
             aria-hidden="true"
             style={{
               position: 'absolute',
-              width: 100,
-              height: 100,
+              width: 90,
+              height: 90,
               borderRadius: '50%',
               background: 'radial-gradient(circle, var(--accent-glow) 0%, transparent 70%)',
               filter: 'blur(20px)',
             }}
           />
           <div
-            className="relative flex size-16 items-center justify-center rounded-2xl"
+            className="relative flex size-14 items-center justify-center rounded-2xl"
             style={{
               background: 'linear-gradient(145deg, #1e2d4a 0%, #0d1828 100%)',
               border: '1px solid var(--accent-border)',
@@ -113,7 +93,7 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
                 '0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 0 28px var(--accent-glow)',
             }}
           >
-            <AIBrainIcon size={32} style={{ color: 'var(--brand-icon)' }} />
+            <AIBrainIcon size={28} style={{ color: 'var(--brand-icon)' }} />
           </div>
         </div>
 
@@ -124,7 +104,7 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
           Good Evening,
         </p>
         <h2
-          className="font-heading text-3xl font-normal sm:text-4xl"
+          className="font-heading text-2xl font-normal sm:text-3xl"
           id="suggestions-title"
           style={{
             color: 'var(--text-primary)',
@@ -134,22 +114,22 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
           Welcome back.
         </h2>
         <p
-          className="mt-2 text-sm sm:text-base font-normal"
+          className="mt-1.5 text-xs sm:text-sm font-normal"
           style={{ color: 'var(--text-secondary)' }}
         >
           How can I help you today?
         </p>
       </div>
 
-      {/* Question cards grid */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Question cards compact rows/grid */}
+      <div className="mx-auto grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2">
         {suggestedQuestions.map((question, index) => {
           const Icon = question.icon
           const isHovered = hoveredIndex === index
 
           return (
             <button
-              className="group relative overflow-hidden rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2"
+              className="group relative flex items-center gap-3 overflow-hidden rounded-xl p-3 text-left focus-visible:outline-none focus-visible:ring-2"
               key={question.title}
               onClick={() => onSelect(question.prompt)}
               type="button"
@@ -157,44 +137,46 @@ export function SuggestedQuestions({ onSelect }: SuggestedQuestionsProps) {
                 background: isHovered ? question.gradient : 'var(--bg-container)',
                 border: `1px solid ${isHovered ? 'var(--border-strong)' : 'var(--border-default)'}`,
                 boxShadow: isHovered
-                  ? `0 8px 24px ${question.glowColor}`
+                  ? `0 4px 16px ${question.glowColor}`
                   : 'var(--shadow-card)',
-                transform: isHovered ? 'translateY(-2px)' : undefined,
-                transition: 'all 0.22s ease',
+                transform: isHovered ? 'translateY(-1px)' : undefined,
+                transition: 'all 0.2s ease',
               }}
               onMouseEnter={() => setHoveredIndex(index)}
               onMouseLeave={() => setHoveredIndex(null)}
             >
               {/* Icon container */}
               <div
-                className="mb-3 inline-flex size-9 items-center justify-center rounded-lg"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg"
                 style={{
                   background: isHovered ? question.gradient : 'var(--bg-container-high)',
                   border: '1px solid var(--border-default)',
-                  transition: 'background 0.22s ease',
+                  transition: 'background 0.2s ease',
                 }}
               >
                 <Icon
                   aria-hidden="true"
-                  className="size-4.5"
+                  className="size-4"
                   style={{
                     color: isHovered ? question.iconColor : 'var(--text-secondary)',
-                    transition: 'color 0.22s ease',
+                    transition: 'color 0.2s ease',
                   }}
                 />
               </div>
-              <h3
-                className="font-sans text-sm font-semibold"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {question.title}
-              </h3>
-              <p
-                className="mt-1 text-xs leading-5"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {question.description}
-              </p>
+              <div className="min-w-0 flex-1">
+                <h3
+                  className="font-sans text-xs font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {question.title}
+                </h3>
+                <p
+                  className="mt-0.5 truncate text-[11px] leading-tight"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {question.description}
+                </p>
+              </div>
             </button>
           )
         })}

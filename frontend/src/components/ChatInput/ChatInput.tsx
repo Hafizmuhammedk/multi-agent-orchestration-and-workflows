@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUp, FileCheck2, Loader2, Paperclip, Square, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowUp, FileCheck2, Loader2, Plus, Square, X } from 'lucide-react'
 import {
   forwardRef,
   useImperativeHandle,
@@ -101,22 +101,26 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="mx-auto w-full max-w-[800px]">
+      <div className="mx-auto w-full max-w-[700px] sm:max-w-[720px]">
         {(uploadedPdf || isUploadingPdf) ? (
           <div
-            className="mb-2 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2"
-            style={{ background: 'var(--bg-container)', color: 'var(--text-secondary)' }}
+            className="mb-2 flex min-h-10 items-center gap-3 rounded-full px-4 py-2 border shadow-xs transition-all"
+            style={{
+              background: 'var(--bg-container)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-secondary)',
+            }}
           >
             {isUploadingPdf ? (
-              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" style={{ color: 'var(--accent-main)' }} />
+              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" style={{ color: 'var(--text-secondary)' }} />
             ) : (
               <FileCheck2 aria-hidden="true" className="size-4 shrink-0" style={{ color: 'var(--color-success)' }} />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+              <p className="truncate text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
                 {uploadedPdf?.file_name ?? 'Uploading PDF…'}
               </p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {isUploadingPdf
                   ? `Uploading and indexing · ${pdfUploadProgress}%`
                   : `Indexed${uploadedPdf?.pages ? ` · ${uploadedPdf.pages} pages` : ''}`}
@@ -127,95 +131,117 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
         {activeError ? (
           <div
-            className="mb-2 flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm"
+            className="mb-2 flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-xs border shadow-xs"
             role="alert"
-            style={{ background: 'rgba(239, 68, 68, 0.1)', color: 'var(--color-danger)' }}
+            style={{
+              background: 'rgba(239, 68, 68, 0.08)',
+              borderColor: 'rgba(239, 68, 68, 0.2)',
+              color: 'var(--color-danger)',
+            }}
           >
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">{activeError}</span>
             <button
-              aria-label="Dismiss PDF error"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg"
+              aria-label="Dismiss error"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-red-500/10 transition-colors"
               onClick={() => {
                 setLocalError(null)
                 onClearError?.()
               }}
               type="button"
             >
-              <X aria-hidden="true" className="size-4" />
+              <X aria-hidden="true" className="size-3.5" />
             </button>
           </div>
         ) : null}
 
+        {/* Skiper82 Pill Input Container */}
         <div
-          className="rounded-xl p-1.5 transition-all duration-200"
+          className="relative flex items-center rounded-[26px] p-1.5 pl-3 pr-1.5 transition-all duration-200"
           style={{
-            background: 'var(--bg-container)',
+            background: 'var(--bg-container-high)',
             border: '1px solid var(--border-default)',
-            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.24)',
+            boxShadow: 'var(--shadow-card)',
           }}
         >
-          <div className="flex items-end gap-1.5">
-            <input
-              accept="application/pdf,.pdf"
-              className="sr-only"
-              disabled={!canAttach}
-              onChange={handleFileChange}
-              ref={fileInputRef}
-              type="file"
-            />
+          <input
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            disabled={!canAttach}
+            onChange={handleFileChange}
+            ref={fileInputRef}
+            type="file"
+          />
+          <button
+            aria-label={uploadedPdf ? 'A PDF is already attached to this conversation' : 'Attach PDF'}
+            className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={!canAttach}
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              background: 'var(--bg-container-high)',
+              color: 'var(--text-primary)',
+            }}
+            title={uploadedPdf ? 'One PDF per conversation is currently supported' : 'Attach PDF (10 MB maximum)'}
+            type="button"
+          >
+            <Plus aria-hidden="true" className="size-5 stroke-[2]" />
+          </button>
+
+          <textarea
+            aria-label="Message AI Assistant"
+            className="max-h-28 min-h-[36px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2.5 py-1 text-base leading-relaxed outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+            disabled={disabled}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Send Message"
+            ref={textareaRef}
+            rows={1}
+            style={{
+              color: 'var(--text-primary)',
+              outline: 'none',
+              boxShadow: 'none',
+            }}
+            value={value}
+          />
+
+          {isStreaming ? (
             <button
-              aria-label={uploadedPdf ? 'A PDF is already attached to this conversation' : 'Attach PDF'}
-              className="flex size-11 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!canAttach}
-              onClick={() => fileInputRef.current?.click()}
-              title={uploadedPdf ? 'One PDF per conversation is currently supported' : 'Attach PDF (10 MB maximum)'}
+              aria-label="Stop generating"
+              className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-all hover:opacity-90"
+              onClick={onStop}
+              style={{
+                background: 'var(--accent-main)',
+                color: 'var(--bg-base)',
+              }}
+              title="Stop generating"
               type="button"
             >
-              <Paperclip aria-hidden="true" className="size-5" />
+              <Square aria-hidden="true" className="size-4" fill="currentColor" />
             </button>
-            <textarea
-              aria-label="Message AI Assistant"
-              className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-2.5 text-base leading-6 outline-none"
-              disabled={disabled}
-              onChange={(event) => onChange(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask about courses, fees, or your PDF…"
-              ref={textareaRef}
-              rows={1}
-              style={{ color: 'var(--text-primary)' }}
-              value={value}
-            />
-            {isStreaming ? (
-              <button
-                aria-label="Stop generating"
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg"
-                onClick={onStop}
-                style={{ background: 'var(--accent-main)', color: 'var(--bg-base)' }}
-                title="Stop generating"
-                type="button"
-              >
-                <Square aria-hidden="true" className="size-4" fill="currentColor" />
-              </button>
-            ) : (
-              <button
-                aria-label="Send message"
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-35"
-                disabled={!canSend}
-                onClick={submitMessage}
-                style={{
-                  background: canSend ? 'var(--accent-main)' : 'var(--bg-container-high)',
-                  color: canSend ? 'var(--bg-base)' : 'var(--text-muted)',
-                }}
-                title="Send message"
-                type="button"
-              >
-                <ArrowUp aria-hidden="true" className="size-5" />
-              </button>
-            )}
-          </div>
+          ) : (
+            <button
+              aria-label="Send message"
+              className={`flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+                canSend ? 'shadow-xs hover:scale-105' : 'cursor-not-allowed'
+              }`}
+              disabled={!canSend}
+              onClick={submitMessage}
+              style={{
+                background: canSend ? 'var(--accent-main)' : 'var(--bg-container-high)',
+                color: canSend ? 'var(--bg-base)' : 'var(--text-secondary)',
+              }}
+              title="Send message"
+              type="button"
+            >
+              {canSend ? (
+                <ArrowUp aria-hidden="true" className="size-5 stroke-[2.5]" />
+              ) : (
+                <ArrowLeft aria-hidden="true" className="size-5 stroke-[2]" />
+              )}
+            </button>
+          )}
         </div>
-        <p className="mt-1.5 text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
+        <p className="mt-2 text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
           Enter to send · Shift + Enter for a new line
         </p>
       </div>
