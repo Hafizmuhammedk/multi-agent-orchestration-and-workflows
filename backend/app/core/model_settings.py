@@ -1,14 +1,15 @@
 """Shared model settings for low-latency specialist responses."""
 
 from __future__ import annotations
-from dotenv import load_dotenv
+
 import os
 
 
-_=load_dotenv()
-
-DEFAULT_MODEL = "openai/gpt-oss-120"
-_GPT_OSS_PREFIX = "openai/gpt-oss-120"
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+_GPT_OSS_REASONING_MODELS = {
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+}
 _GPT_OSS_REASONING_EFFORTS = {"low", "medium", "high"}
 
 
@@ -28,7 +29,7 @@ def get_model_name(specialist: str | None = None) -> str:
 
 def get_groq_request_params(model_name: str) -> dict[str, object]:
     """Use bounded reasoning for GPT-OSS so simple chat does not overthink."""
-    if not model_name.startswith(_GPT_OSS_PREFIX):
+    if model_name not in _GPT_OSS_REASONING_MODELS:
         return {}
 
     reasoning_effort = os.getenv("MODEL_REASONING_EFFORT", "low").strip().lower()

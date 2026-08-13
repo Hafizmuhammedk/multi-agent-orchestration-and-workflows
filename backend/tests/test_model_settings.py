@@ -30,10 +30,12 @@ class ModelSettingsTests(unittest.TestCase):
 
     def test_gpt_oss_uses_low_hidden_reasoning_by_default(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(
-                get_groq_request_params("openai/gpt-oss-20b"),
-                {"reasoning_effort": "low", "reasoning_format": "hidden"},
-            )
+            expected = {
+                "reasoning_effort": "low",
+                "reasoning_format": "hidden",
+            }
+            self.assertEqual(get_groq_request_params("openai/gpt-oss-20b"), expected)
+            self.assertEqual(get_groq_request_params("openai/gpt-oss-120b"), expected)
 
     def test_invalid_reasoning_effort_falls_back_to_low(self):
         with patch.dict(
@@ -48,6 +50,7 @@ class ModelSettingsTests(unittest.TestCase):
 
     def test_non_reasoning_model_has_no_reasoning_parameters(self):
         self.assertEqual(get_groq_request_params("other-model"), {})
+        self.assertEqual(get_groq_request_params("openai/gpt-oss-120"), {})
 
     def test_cache_signature_changes_with_role_override(self):
         with patch.dict(os.environ, {"model": "shared"}, clear=True):
