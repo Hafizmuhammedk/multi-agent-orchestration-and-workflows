@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">Mentrex Academy multi-agent request flow</title>
+  <desc id="desc">An animated request travels from the student interface through FastAPI and deterministic routing to Alex, Simon, or Ethan.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#090718"/>
+      <stop offset="0.48" stop-color="#17102f"/>
+      <stop offset="1" stop-color="#070b18"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="0.5" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+      <animate attributeName="x1" values="0;0.35;0" dur="5s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="1;0.65;1" dur="5s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#221744"/>
+      <stop offset="1" stop-color="#100c25"/>
+    </linearGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#a78bfa" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+    <style>
+      .label { fill: #f8fafc; font: 700 18px Inter, Segoe UI, sans-serif; }
+      .small { fill: #aaa1c8; font: 500 12px Inter, Segoe UI, sans-serif; letter-spacing: .08em; }
+      .title { fill: #f8fafc; font: 800 25px Inter, Segoe UI, sans-serif; letter-spacing: .12em; }
+      .subtitle { fill: #a9a3c6; font: 500 13px Inter, Segoe UI, sans-serif; letter-spacing: .14em; }
+      .wire { fill: none; stroke: #7563e6; stroke-width: 2; stroke-opacity: .62; }
+      .node { fill: url(#node); stroke: url(#accent); stroke-width: 1.5; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="420" rx="24" fill="url(#background)"/>
+  <rect width="1200" height="420" rx="24" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="418" rx="23" fill="none" stroke="#8b5cf6" stroke-opacity=".25"/>
+
+  <text x="52" y="54" class="title">MENTREX ACADEMY</text>
+  <text x="52" y="79" class="subtitle">DETERMINISTIC MULTI-AGENT STUDENT SUPPORT</text>
+  <circle cx="1128" cy="55" r="5" fill="#34d399" filter="url(#glow)">
+    <animate attributeName="opacity" values=".35;1;.35" dur="1.8s" repeatCount="indefinite"/>
+  </circle>
+  <text x="1142" y="59" class="small" text-anchor="end">LIVE FLOW</text>
+
+  <path class="wire" d="M270 220 H360"/>
+  <path class="wire" d="M560 220 H650"/>
+  <path class="wire" d="M830 220 H885 Q910 220 910 195 V142 Q910 120 935 120 H960"/>
+  <path class="wire" d="M830 220 H960"/>
+  <path class="wire" d="M830 220 H885 Q910 220 910 245 V298 Q910 320 935 320 H960"/>
+
+  <g>
+    <rect x="55" y="171" width="215" height="98" rx="18" class="node"/>
+    <text x="162" y="211" class="label" text-anchor="middle">Student UI</text>
+    <text x="162" y="237" class="small" text-anchor="middle">REACT • VITE • SSE</text>
+  </g>
+
+  <g>
+    <rect x="360" y="171" width="200" height="98" rx="18" class="node"/>
+    <text x="460" y="211" class="label" text-anchor="middle">FastAPI</text>
+    <text x="460" y="237" class="small" text-anchor="middle">AUTH • CACHE • HISTORY</text>
+  </g>
+
+  <g>
+    <rect x="650" y="171" width="180" height="98" rx="49" class="node">
+      <animate attributeName="stroke-opacity" values=".45;1;.45" dur="2.4s" repeatCount="indefinite"/>
+    </rect>
+    <text x="740" y="211" class="label" text-anchor="middle">Router</text>
+    <text x="740" y="237" class="small" text-anchor="middle">ONE OWNER</text>
+  </g>
+
+  <g>
+    <rect x="960" y="78" width="190" height="84" rx="16" class="node"/>
+    <circle cx="985" cy="104" r="6" fill="#60a5fa"/>
+    <text x="1055" y="112" class="label" text-anchor="middle">Alex</text>
+    <text x="1055" y="139" class="small" text-anchor="middle">COURSE ADVISOR</text>
+  </g>
+  <g>
+    <rect x="960" y="178" width="190" height="84" rx="16" class="node"/>
+    <circle cx="985" cy="204" r="6" fill="#34d399"/>
+    <text x="1055" y="212" class="label" text-anchor="middle">Simon</text>
+    <text x="1055" y="239" class="small" text-anchor="middle">FINANCE MANAGER</text>
+  </g>
+  <g>
+    <rect x="960" y="278" width="190" height="84" rx="16" class="node"/>
+    <circle cx="985" cy="304" r="6" fill="#f59e0b"/>
+    <text x="1055" y="312" class="label" text-anchor="middle">Ethan</text>
+    <text x="1055" y="339" class="small" text-anchor="middle">PDF RAG AGENT</text>
+  </g>
+
+  <g fill="#ffffff" filter="url(#glow)">
+    <circle r="4" opacity="0">
+      <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.06;.88;1" dur="1.2s" repeatCount="indefinite"/>
+      <animateMotion dur="1.2s" repeatCount="indefinite" path="M270 220 H360"/>
+    </circle>
+    <circle r="4" opacity="0">
+      <animate attributeName="opacity" begin=".35s" values="0;1;1;0" keyTimes="0;.06;.88;1" dur="1.2s" repeatCount="indefinite"/>
+      <animateMotion begin=".35s" dur="1.2s" repeatCount="indefinite" path="M560 220 H650"/>
+    </circle>
+    <circle r="4" fill="#60a5fa" opacity="0">
+      <animate attributeName="opacity" begin=".7s" values="0;1;1;0" keyTimes="0;.06;.88;1" dur="2.7s" repeatCount="indefinite"/>
+      <animateMotion begin=".7s" dur="2.7s" repeatCount="indefinite" path="M830 220 H885 Q910 220 910 195 V142 Q910 120 935 120 H960"/>
+    </circle>
+    <circle r="4" fill="#34d399" opacity="0">
+      <animate attributeName="opacity" begin="1.55s" values="0;1;1;0" keyTimes="0;.06;.88;1" dur="2.7s" repeatCount="indefinite"/>
+      <animateMotion begin="1.55s" dur="2.7s" repeatCount="indefinite" path="M830 220 H960"/>
+    </circle>
+    <circle r="4" fill="#f59e0b" opacity="0">
+      <animate attributeName="opacity" begin="2.4s" values="0;1;1;0" keyTimes="0;.06;.88;1" dur="2.7s" repeatCount="indefinite"/>
+      <animateMotion begin="2.4s" dur="2.7s" repeatCount="indefinite" path="M830 220 H885 Q910 220 910 245 V298 Q910 320 935 320 H960"/>
+    </circle>
+  </g>
+
+  <text x="55" y="388" class="small">AUTHENTICATE → CACHE → ROUTE → RETRIEVE → GUARD → STREAM → PERSIST</text>
+</svg>

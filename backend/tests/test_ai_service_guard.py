@@ -32,7 +32,32 @@ class _StreamingSpecialist:
             yield RunContentEvent(content=chunk)
 
 
-class AgentResponseGuardTests(unittest.TestCase):
+class AgentResponseGuardTests(unittest.IsolatedAsyncioTestCase):
+
+    @patch(
+        "app.services.ai_service.direct_airtable_course_information_response",
+        return_value="Alex verified course details",
+    )
+    @patch(
+        "app.services.ai_service.direct_airtable_fee_response",
+        return_value="Simon verified fee details",
+    )
+    async def test_mixed_request_combines_alex_and_simon_sections(
+        self,
+        _fee,
+        _course,
+    ):
+        service = AIService()
+
+        response = await service._direct_mixed_advisor_response(
+            "Tell me about the Web Development curriculum and fee"
+        )
+
+        self.assertIn("### Alex — Course Advisor", response)
+        self.assertIn("Alex verified course details", response)
+        self.assertIn("### Simon — Financial Manager", response)
+        self.assertIn("Simon verified fee details", response)
+
     @patch("app.services.ai_service.guard_financial_response")
     def test_course_response_is_not_replaced_by_financial_guard(self, guard):
         alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
@@ -97,6 +122,63 @@ class DirectGreetingTests(unittest.TestCase):
 
 
 class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chat_uses_combined_path_before_single_agent_routing(self):
+        service = AIService()
+        service.get_cached_response = lambda *args: None
+        service._direct_mixed_advisor_response = AsyncMock(
+            return_value="Combined Alex and Simon response"
+        )
+        service.select_agent = Mock(side_effect=AssertionError("should not route"))
+        service.set_session_agent = Mock()
+        service.set_cached_response = Mock()
+
+        response, agent = await service._chat(
+            "Tell me about the Web Development curriculum and fee",
+            "mixed-session",
+            context_fingerprint="mixed-context",
+        )
+
+        self.assertEqual(response, "Combined Alex and Simon response")
+        self.assertEqual(agent, AGENTS_BY_NAME["Simon"])
+        service.select_agent.assert_not_called()
+        service.set_session_agent.assert_called_once_with(
+            "mixed-session",
+            AGENTS_BY_NAME["Simon"],
+        )
+        service.set_cached_response.assert_called_once_with(
+            "Tell me about the Web Development curriculum and fee",
+            "mixed-session",
+            "mixed-context",
+            "Combined Alex and Simon response",
+            AGENTS_BY_NAME["Simon"],
+            "local",
+        )
+
+    async def test_stream_uses_combined_path_before_single_agent_routing(self):
+        service = AIService()
+        service.get_cached_response = lambda *args: None
+        service._direct_mixed_advisor_response = AsyncMock(
+            return_value="Combined Alex and Simon response"
+        )
+        service.select_agent = Mock(side_effect=AssertionError("should not route"))
+        service.set_session_agent = Mock()
+        service.set_cached_response = Mock()
+
+        events = [
+            event
+            async for event in service._stream(
+                "Tell me about the Web Development curriculum and fee",
+                "mixed-session",
+            )
+        ]
+
+        self.assertEqual(
+            "".join(chunk for chunk, _ in events[:-1]),
+            "Combined Alex and Simon response",
+        )
+        self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
+        service.select_agent.assert_not_called()
+
     @patch(
         "app.services.ai_service.direct_airtable_fee_response",
         return_value="Simon direct",

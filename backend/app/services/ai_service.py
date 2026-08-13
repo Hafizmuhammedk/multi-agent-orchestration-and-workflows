@@ -21,10 +21,13 @@ from app.core.observability import observe_chat, observe_generation, trace_outpu
 from app.core.paths import rag_session_dir
 from app.core.security import DEFAULT_OWNER_ID
 from app.schemas.chat import Agent
-from app.services.agent_router import route_agent
+from app.services.agent_router import is_mixed_course_fee_request, route_agent
 from app.services.contact_authorization import contact_authorization_service
 from app.services.redis_service import redis_service
-from app.tools.course_tool import direct_airtable_course_response
+from app.tools.course_tool import (
+    direct_airtable_course_information_response,
+    direct_airtable_course_response,
+)
 from app.tools.simon_fee_guard import (
     direct_airtable_fee_response,
     guard_financial_response,
@@ -58,7 +61,7 @@ DOCUMENT_REVISION_TTL_SECONDS = max(
     CONVERSATION_CACHE_TTL_SECONDS,
     LLM_CACHE_TTL_SECONDS + 60,
 )
-CACHE_VERSION = "llm-response-v7-owner-scoped"
+CACHE_VERSION = "llm-response-v8-mixed-advisor"
 try:
     STREAM_WORDS_PER_CHUNK = max(
         1,
@@ -484,6 +487,33 @@ class AIService:
         )
         return AGENTS_BY_NAME[selected_name]
 
+    async def _direct_mixed_advisor_response(self, message: str) -> str | None:
+        """Fetch Alex and Simon's authoritative sections concurrently."""
+
+        if not is_mixed_course_fee_request(message):
+            return None
+
+        course_response, fee_response = await asyncio.gather(
+            asyncio.to_thread(
+                direct_airtable_course_information_response,
+                message,
+            ),
+            asyncio.to_thread(
+                direct_airtable_fee_response,
+                message,
+            ),
+        )
+        if not fee_response:
+            return None
+
+        return (
+            "### Alex — Course Advisor\n\n"
+            f"{course_response}\n\n"
+            "---\n\n"
+            "### Simon — Financial Manager\n\n"
+            f"{fee_response}"
+        )
+
     async def _answer_document(self, message: str, session_id: str) -> str:
         """Run Ethan's guarded RAG path without a second tool-calling model hop."""
         if not any(rag_session_dir(session_id).glob("*.pdf")):
@@ -676,6 +706,29 @@ class AIService:
         )
         if cached:
             return cached
+
+        mixed_response = await self._direct_mixed_advisor_response(message)
+        if mixed_response:
+            selected_agent = AGENTS_BY_NAME["Simon"]
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                mixed_response,
+                selected_agent,
+                owner_id,
+            )
+            logger.info(
+                "chat() delivered combined Alex and Simon response - %d chars",
+                len(mixed_response),
+            )
+            return mixed_response, selected_agent
 
         selected_agent = await asyncio.to_thread(
             self.select_agent,
@@ -897,6 +950,32 @@ class AIService:
             for chunk in iter_response_chunks(response):
                 yield chunk, None
             yield "", agent
+            return
+
+        mixed_response = await self._direct_mixed_advisor_response(message)
+        if mixed_response:
+            selected_agent = AGENTS_BY_NAME["Simon"]
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                mixed_response,
+                selected_agent,
+                owner_id,
+            )
+            logger.info(
+                "stream() delivered combined Alex and Simon response - %d chars",
+                len(mixed_response),
+            )
+            for chunk in iter_response_chunks(mixed_response):
+                yield chunk, None
+            yield "", selected_agent
             return
 
         selected_agent = await asyncio.to_thread(
