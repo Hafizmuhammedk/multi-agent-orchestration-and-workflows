@@ -4,7 +4,7 @@ from tests.support import configure_test_environment
 
 configure_test_environment()
 
-from app.services.agent_router import route_agent
+from app.services.agent_router import is_mixed_course_fee_request, route_agent
 
 
 class AgentRouterTests(unittest.TestCase):
@@ -65,6 +65,24 @@ class AgentRouterTests(unittest.TestCase):
     def test_general_or_unclear_requests_default_to_alex(self):
         self.assertEqual(route_agent("Hello"), "Alex")
         self.assertEqual(route_agent("Can you help me?"), "Alex")
+
+    def test_explicit_course_information_and_fee_request_is_mixed(self):
+        for message in (
+            "Tell me about the AI and Data Science course and its fee",
+            "Compare the Web Development curriculum and fee",
+            "What courses are available and what are their fees?",
+        ):
+            with self.subTest(message=message):
+                self.assertTrue(is_mixed_course_fee_request(message))
+
+    def test_plain_fee_and_pdf_fee_requests_are_not_mixed(self):
+        for message in (
+            "What is the AI course fee?",
+            "Find the course fee in my uploaded PDF",
+            "Do you offer EMI for the course?",
+        ):
+            with self.subTest(message=message):
+                self.assertFalse(is_mixed_course_fee_request(message))
 
 
 if __name__ == "__main__":

@@ -12,10 +12,12 @@ from app.services.ai_service import (
     AGENTS_BY_NAME,
     AIService,
     _dedupe_repeated_opening,
+    _direct_greeting_response,
     _direct_student_record_response,
     _guard_response_for_agent,
     _is_cacheable_customer_request,
     _resolve_stream_opening,
+    STREAM_WORDS_PER_CHUNK,
     iter_response_chunks,
 )
 
@@ -26,11 +28,36 @@ WORD_CHUNK_RESPONSE = (
 
 class _StreamingSpecialist:
     async def arun(self, *args, **kwargs):
-        for chunk in ("first ", "second"):
+        for chunk in ("first ", "second ", "third ", "fourth"):
             yield RunContentEvent(content=chunk)
 
 
-class AgentResponseGuardTests(unittest.TestCase):
+class AgentResponseGuardTests(unittest.IsolatedAsyncioTestCase):
+
+    @patch(
+        "app.services.ai_service.direct_airtable_course_information_response",
+        return_value="Alex verified course details",
+    )
+    @patch(
+        "app.services.ai_service.direct_airtable_fee_response",
+        return_value="Simon verified fee details",
+    )
+    async def test_mixed_request_combines_alex_and_simon_sections(
+        self,
+        _fee,
+        _course,
+    ):
+        service = AIService()
+
+        response = await service._direct_mixed_advisor_response(
+            "Tell me about the Web Development curriculum and fee"
+        )
+
+        self.assertIn("### Alex — Course Advisor", response)
+        self.assertIn("Alex verified course details", response)
+        self.assertIn("### Simon — Financial Manager", response)
+        self.assertIn("Simon verified fee details", response)
+
     @patch("app.services.ai_service.guard_financial_response")
     def test_course_response_is_not_replaced_by_financial_guard(self, guard):
         alex = Agent(id="course-advisor", name="Alex", role="Course Advisor")
@@ -81,7 +108,77 @@ class StudentRecordRequestTests(unittest.TestCase):
         self.assertIn("student records", response)
 
 
+class DirectGreetingTests(unittest.TestCase):
+    def test_plain_greeting_has_an_immediate_alex_response(self):
+        response = _direct_greeting_response("Hello!")
+
+        self.assertIsNotNone(response)
+        self.assertIn("Alex here", response)
+
+    def test_greeting_with_a_question_still_uses_the_agent(self):
+        self.assertIsNone(
+            _direct_greeting_response("Hello, which course should I choose?")
+        )
+
+
 class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chat_uses_combined_path_before_single_agent_routing(self):
+        service = AIService()
+        service.get_cached_response = lambda *args: None
+        service._direct_mixed_advisor_response = AsyncMock(
+            return_value="Combined Alex and Simon response"
+        )
+        service.select_agent = Mock(side_effect=AssertionError("should not route"))
+        service.set_session_agent = Mock()
+        service.set_cached_response = Mock()
+
+        response, agent = await service._chat(
+            "Tell me about the Web Development curriculum and fee",
+            "mixed-session",
+            context_fingerprint="mixed-context",
+        )
+
+        self.assertEqual(response, "Combined Alex and Simon response")
+        self.assertEqual(agent, AGENTS_BY_NAME["Simon"])
+        service.select_agent.assert_not_called()
+        service.set_session_agent.assert_called_once_with(
+            "mixed-session",
+            AGENTS_BY_NAME["Simon"],
+        )
+        service.set_cached_response.assert_called_once_with(
+            "Tell me about the Web Development curriculum and fee",
+            "mixed-session",
+            "mixed-context",
+            "Combined Alex and Simon response",
+            AGENTS_BY_NAME["Simon"],
+            "local",
+        )
+
+    async def test_stream_uses_combined_path_before_single_agent_routing(self):
+        service = AIService()
+        service.get_cached_response = lambda *args: None
+        service._direct_mixed_advisor_response = AsyncMock(
+            return_value="Combined Alex and Simon response"
+        )
+        service.select_agent = Mock(side_effect=AssertionError("should not route"))
+        service.set_session_agent = Mock()
+        service.set_cached_response = Mock()
+
+        events = [
+            event
+            async for event in service._stream(
+                "Tell me about the Web Development curriculum and fee",
+                "mixed-session",
+            )
+        ]
+
+        self.assertEqual(
+            "".join(chunk for chunk, _ in events[:-1]),
+            "Combined Alex and Simon response",
+        )
+        self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
+        service.select_agent.assert_not_called()
+
     @patch(
         "app.services.ai_service.direct_airtable_fee_response",
         return_value="Simon direct",
@@ -154,10 +251,8 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        self.assertEqual(
-            events,
-            [("Cached ", None), ("response", None), ("", alex)],
-        )
+        self.assertEqual("".join(chunk for chunk, _ in events[:-1]), "Cached response")
+        self.assertEqual(events[-1], ("", alex))
         fee.assert_not_called()
         course.assert_not_called()
 
@@ -222,7 +317,9 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         chunks = [chunk for chunk, _ in events[:-1]]
         self.assertEqual("".join(chunks), WORD_CHUNK_RESPONSE)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
         self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
         service.set_cached_response.assert_called_once_with(
             "What is the fee?",
@@ -230,6 +327,7 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
             "abc",
             WORD_CHUNK_RESPONSE,
             AGENTS_BY_NAME["Simon"],
+            "local",
         )
 
     @patch("app.services.ai_service.direct_airtable_course_response", return_value=None)
@@ -253,7 +351,7 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             events,
-            [("first ", None), ("second", None), ("", alex)],
+            [("first second third ", None), ("fourth", None), ("", alex)],
         )
 
     @patch(
@@ -275,7 +373,9 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         chunks = [chunk for chunk, _ in events[:-1]]
         self.assertEqual("".join(chunks), WORD_CHUNK_RESPONSE)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
         self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
 
 
@@ -286,14 +386,17 @@ class ResponseChunkTests(unittest.TestCase):
 
         self.assertGreater(len(chunks), 1)
         self.assertEqual("".join(chunks), response)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
 
     def test_chunking_never_splits_a_long_word(self):
-        response = "Prefix " + "A" * 70 + " suffix"
+        long_word = "A" * 70
+        response = "Prefix " + long_word + " suffix"
         chunks = list(iter_response_chunks(response))
 
         self.assertEqual("".join(chunks), response)
-        self.assertIn("A" * 70, [chunk.strip() for chunk in chunks])
+        self.assertTrue(any(long_word in chunk for chunk in chunks))
 
     def test_identical_agent_opening_is_not_repeated(self):
         response = (

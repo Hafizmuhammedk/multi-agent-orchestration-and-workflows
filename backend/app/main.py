@@ -943,6 +943,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             ai_service.get_cached_response_for_session,
             request.message,
             request.session_id,
+            owner_id,
         )
         if cached:
             response_text, agent = cached
@@ -952,6 +953,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
                     request.message,
                     request.session_id,
                     context_fingerprint=context_fingerprint,
+                    owner_id=owner_id,
                 )
             except Exception as exc:
                 logger.exception("POST /chat failed")
@@ -1058,6 +1060,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
                     request.message,
                     request.session_id,
                     context_fingerprint=context_fingerprint,
+                    owner_id=owner_id,
                 )
                 final_agent: Agent | None = None
                 async for item in _stream_with_heartbeats(source):

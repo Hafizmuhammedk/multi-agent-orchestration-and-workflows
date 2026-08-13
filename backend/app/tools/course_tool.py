@@ -17,6 +17,7 @@ from app.core.logger import get_logger
 from app.tools.airtable_source import (
     get_records,
     normalize_token,
+    split_aliases,
     strip_frontmatter,
     text_value,
 )
@@ -199,6 +200,91 @@ def direct_airtable_course_response(user_message: str) -> str | None:
 
     logger.info("Direct Airtable course-list response delivered")
     return f"Alex here - these are the available courses:\n\n{course_result}"
+
+
+def direct_airtable_course_information_response(user_message: str) -> str:
+    """Return verified course information for a mixed course-and-fee request."""
+
+    list_response = direct_airtable_course_response(user_message)
+    if list_response:
+        return list_response
+
+    records = get_records("AIRTABLE_COURSES_TABLE", _COURSE_TABLES)
+    if not records:
+        return (
+            "Alex here - the course information is temporarily unavailable. "
+            "Please try again shortly or contact Mentrex Academy for assistance."
+        )
+
+    course = _find_course_record_for_query(records, user_message)
+    if not course:
+        return (
+            "Alex here - please confirm the exact course title so I can share "
+            "the correct official course information."
+        )
+
+    detail = _record_detail(course)
+    course_name = text_value(
+        course,
+        "course_name",
+        "course name",
+        "course",
+        "name",
+        "title",
+    )
+    description = text_value(course, "description", "short description", "summary")
+    if not detail and course_name and description:
+        detail = f"# {course_name}\n\n{description}"
+    elif not detail and course_name:
+        detail = f"# {course_name}"
+
+    if not detail:
+        return (
+            "Alex here - official details for that course are temporarily "
+            "unavailable. Please contact Mentrex Academy for assistance."
+        )
+
+    logger.info("Direct Airtable course-detail response delivered")
+    return f"Alex here - here's the official course information:\n\n{detail}"
+
+
+def _find_course_record_for_query(records: list[dict], query: str):
+    """Match one unambiguous active course name or alias inside a request."""
+
+    normalized_query = _course_lookup_key(query)
+    matches: list[tuple[int, dict]] = []
+
+    for fields in records:
+        if not _is_active_course(fields):
+            continue
+        names = [
+            text_value(fields, "folder", "slug", "course_slug", "course slug"),
+            text_value(
+                fields,
+                "course_name",
+                "course name",
+                "course",
+                "name",
+                "title",
+            ),
+            *split_aliases(
+                text_value(fields, "aliases", "alias", "keywords", "search terms")
+            ),
+        ]
+        candidate_lengths = [
+            len(candidate.split())
+            for name in names
+            if (candidate := _course_lookup_key(name))
+            and f" {candidate} " in f" {normalized_query} "
+        ]
+        if candidate_lengths:
+            matches.append((max(candidate_lengths), fields))
+
+    if not matches:
+        return None
+    best_score = max(score for score, _ in matches)
+    best_matches = [fields for score, fields in matches if score == best_score]
+    return best_matches[0] if len(best_matches) == 1 else None
 
 
 def get_ai_data_science_info(query: str = "") -> str:

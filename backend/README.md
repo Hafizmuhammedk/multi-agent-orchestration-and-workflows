@@ -26,6 +26,24 @@ the deployment migration is also recorded in
 uvicorn main:app --reload --port 8000
 ```
 
+### Benchmark response latency
+
+With the backend running, measure the complete conversation and SSE path:
+
+```bash
+python scripts/benchmark_response_time.py \
+  --base-url http://127.0.0.1:8000 \
+  --message "Tell me about the AI and Data Science course" \
+  --runs 3
+```
+
+For the deployed API, change `--base-url` to `https://api.thanseef.in`.
+Authentication is read from `BENCHMARK_API_KEY` or `API_AUTH_TOKEN`; production
+identity signing uses `BENCHMARK_USER_ID` and `IDENTITY_SIGNING_SECRET` without
+printing their values. Each run creates and deletes its own benchmark
+conversation. `first_text` is the user-visible time to first SSE content, while
+`total` includes generation, persistence, and the final agent event.
+
 ## Redis cache and memory
 
 Production uses the Redis server installed on the Compute Engine VM. The
@@ -74,7 +92,12 @@ shell. Docker Compose reads the repository-root `.env`.
 
 ```bash
 GROQ_API_KEY="your-groq-api-key"
-model="llama-3.3-70b-versatile"
+model="openai/gpt-oss-20b"
+MODEL_REASONING_EFFORT=low
+# Optional: override the shared model for one specialist.
+ALEX_MODEL=
+SIMON_MODEL=
+ETHAN_MODEL=
 
 REDIS_HOST="127.0.0.1"
 REDIS_PORT=6379
@@ -94,7 +117,7 @@ REDIS_PASSWORD=""
 LLM_CACHE_ENABLED=true
 LLM_CACHE_TTL_SECONDS=3600
 CONVERSATION_CACHE_TTL_SECONDS=86400
-STREAM_WORDS_PER_CHUNK=1
+STREAM_WORDS_PER_CHUNK=3
 
 APP_ENV=development
 API_AUTH_TOKEN=

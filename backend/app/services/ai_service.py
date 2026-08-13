@@ -16,13 +16,18 @@ from app.agents.ethan import create_mentor_agent
 from app.agents.simon import create_simon_agent
 from app.core.database import get_agent_database
 from app.core.logger import get_logger
+from app.core.model_settings import model_cache_signature
 from app.core.observability import observe_chat, observe_generation, trace_output
 from app.core.paths import rag_session_dir
+from app.core.security import DEFAULT_OWNER_ID
 from app.schemas.chat import Agent
-from app.services.agent_router import route_agent
+from app.services.agent_router import is_mixed_course_fee_request, route_agent
 from app.services.contact_authorization import contact_authorization_service
 from app.services.redis_service import redis_service
-from app.tools.course_tool import direct_airtable_course_response
+from app.tools.course_tool import (
+    direct_airtable_course_information_response,
+    direct_airtable_course_response,
+)
 from app.tools.simon_fee_guard import (
     direct_airtable_fee_response,
     guard_financial_response,
@@ -56,15 +61,15 @@ DOCUMENT_REVISION_TTL_SECONDS = max(
     CONVERSATION_CACHE_TTL_SECONDS,
     LLM_CACHE_TTL_SECONDS + 60,
 )
-CACHE_VERSION = "llm-response-v6"
+CACHE_VERSION = "llm-response-v8-mixed-advisor"
 try:
     STREAM_WORDS_PER_CHUNK = max(
         1,
-        int(os.getenv("STREAM_WORDS_PER_CHUNK", "1")),
+        int(os.getenv("STREAM_WORDS_PER_CHUNK", "3")),
     )
 except ValueError:
-    logger.warning("Invalid STREAM_WORDS_PER_CHUNK; using 1")
-    STREAM_WORDS_PER_CHUNK = 1
+    logger.warning("Invalid STREAM_WORDS_PER_CHUNK; using 3")
+    STREAM_WORDS_PER_CHUNK = 3
 try:
     SPECIALIST_IDLE_TTL_SECONDS = max(
         60,
@@ -81,6 +86,10 @@ except ValueError:
     MAX_SPECIALIST_SESSIONS = 500
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 _PHONE_RE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")
+_GREETING_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))[\s!,.?]*$",
+    re.IGNORECASE,
+)
 _TRANSIENT_FAILURE_RE = re.compile(
     r"\b(temporarily unavailable|currently unavailable|couldn't read|"
     r"could not be (?:read|completed)|service is unavailable|try again shortly)\b",
@@ -213,24 +222,35 @@ def _session_cache_scope(session_id: str) -> str:
     return hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
 
 
+def _owner_cache_scope(owner_id: str) -> str:
+    return hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:20]
+
+
 def _cache_key(
     message: str,
     session_id: str,
     context_fingerprint: str | None,
     document_revision: int = 0,
+    owner_id: str = DEFAULT_OWNER_ID,
 ) -> str:
     payload = {
         "version": CACHE_VERSION,
-        "model": os.getenv("model", ""),
+        "model": model_cache_signature(),
         "message": " ".join(message.split()),
         "context": context_fingerprint or "",
+        "owner": owner_id,
         "session": session_id,
         "document_revision": document_revision,
     }
     digest = hashlib.sha256(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     ).hexdigest()
-    return redis_service.key("llm_cache", _session_cache_scope(session_id), digest)
+    return redis_service.key(
+        "llm_cache",
+        _owner_cache_scope(owner_id),
+        _session_cache_scope(session_id),
+        digest,
+    )
 
 
 def _session_context_key(session_id: str) -> str:
@@ -283,6 +303,17 @@ def _direct_student_record_response(message: str) -> str | None:
         "student records from the current backend. Please use an authorized "
         "student-data source or contact the Mentrex Academy admin team for "
         "student-specific details."
+    )
+
+
+def _direct_greeting_response(message: str) -> str | None:
+    """Answer a plain greeting immediately without an unnecessary model call."""
+    if not _GREETING_RE.fullmatch(message):
+        return None
+    return (
+        "Hi, Alex here, Mentrex Academy's Course Advisor. I can help with "
+        "courses, admissions, schedules, certifications, and learning paths. "
+        "How can I help?"
     )
 
 
@@ -385,6 +416,9 @@ class AIService:
             _document_revision_key(session_id),
         )
         redis_service.delete_pattern_required(
+            redis_service.key("llm_cache", "*", _session_cache_scope(session_id), "*")
+        )
+        redis_service.delete_pattern_required(
             redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
         )
         try:
@@ -411,6 +445,9 @@ class AIService:
             _document_revision_key(session_id),
             {"revision": revision},
             ttl_seconds=DOCUMENT_REVISION_TTL_SECONDS,
+        )
+        redis_service.delete_pattern(
+            redis_service.key("llm_cache", "*", _session_cache_scope(session_id), "*")
         )
         redis_service.delete_pattern(
             redis_service.key("llm_cache", _session_cache_scope(session_id), "*")
@@ -449,6 +486,33 @@ class AIService:
             previous_agent,
         )
         return AGENTS_BY_NAME[selected_name]
+
+    async def _direct_mixed_advisor_response(self, message: str) -> str | None:
+        """Fetch Alex and Simon's authoritative sections concurrently."""
+
+        if not is_mixed_course_fee_request(message):
+            return None
+
+        course_response, fee_response = await asyncio.gather(
+            asyncio.to_thread(
+                direct_airtable_course_information_response,
+                message,
+            ),
+            asyncio.to_thread(
+                direct_airtable_fee_response,
+                message,
+            ),
+        )
+        if not fee_response:
+            return None
+
+        return (
+            "### Alex — Course Advisor\n\n"
+            f"{course_response}\n\n"
+            "---\n\n"
+            "### Simon — Financial Manager\n\n"
+            f"{fee_response}"
+        )
 
     async def _answer_document(self, message: str, session_id: str) -> str:
         """Run Ethan's guarded RAG path without a second tool-calling model hop."""
@@ -516,6 +580,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent] | None:
         if not LLM_CACHE_ENABLED:
             return None
@@ -529,6 +594,7 @@ class AIService:
                 session_id,
                 context_fingerprint,
                 self.get_document_revision(session_id),
+                owner_id,
             )
         )
         if not cached:
@@ -554,12 +620,18 @@ class AIService:
         self,
         message: str,
         session_id: str,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent] | None:
         """Check Redis before downstream work when session state is available."""
         context_fingerprint = self.get_session_context_fingerprint(session_id)
         if context_fingerprint is None:
             return None
-        return self.get_cached_response(message, session_id, context_fingerprint)
+        return self.get_cached_response(
+            message,
+            session_id,
+            context_fingerprint,
+            owner_id,
+        )
 
     def set_cached_response(
         self,
@@ -568,6 +640,7 @@ class AIService:
         context_fingerprint: str | None,
         response: str,
         agent: Agent,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> None:
         if not LLM_CACHE_ENABLED or not response:
             return
@@ -582,6 +655,7 @@ class AIService:
                 session_id,
                 context_fingerprint,
                 self.get_document_revision(session_id),
+                owner_id,
             ),
             {
                 "response": response,
@@ -595,6 +669,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent]:
         """Trace and run one selected specialist."""
         with observe_chat(
@@ -606,6 +681,7 @@ class AIService:
                 message,
                 session_id,
                 context_fingerprint,
+                owner_id,
             )
             observation.update(
                 output=trace_output(response),
@@ -618,6 +694,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> tuple[str, Agent]:
         """Run one selected specialist and return its response and identity."""
         cached = await asyncio.to_thread(
@@ -625,9 +702,33 @@ class AIService:
             message,
             session_id,
             context_fingerprint,
+            owner_id,
         )
         if cached:
             return cached
+
+        mixed_response = await self._direct_mixed_advisor_response(message)
+        if mixed_response:
+            selected_agent = AGENTS_BY_NAME["Simon"]
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                mixed_response,
+                selected_agent,
+                owner_id,
+            )
+            logger.info(
+                "chat() delivered combined Alex and Simon response - %d chars",
+                len(mixed_response),
+            )
+            return mixed_response, selected_agent
 
         selected_agent = await asyncio.to_thread(
             self.select_agent,
@@ -635,23 +736,33 @@ class AIService:
             session_id,
         )
 
-        direct_student_response = (
+        direct_alex_response = (
             _direct_student_record_response(message)
+            or _direct_greeting_response(message)
             if selected_agent.name == "Alex"
             else None
         )
-        if direct_student_response:
+        if direct_alex_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             await asyncio.to_thread(
                 self.set_session_agent,
                 session_id,
                 selected_agent,
             )
-            logger.info(
-                "chat() delivered direct student-record response - %d chars",
-                len(direct_student_response),
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                direct_alex_response,
+                selected_agent,
+                owner_id,
             )
-            return direct_student_response, selected_agent
+            logger.info(
+                "chat() delivered direct Alex response - %d chars",
+                len(direct_alex_response),
+            )
+            return direct_alex_response, selected_agent
 
         direct_fee_response = None
         if selected_agent.name == "Simon":
@@ -673,6 +784,7 @@ class AIService:
                 context_fingerprint,
                 direct_fee_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "chat() delivered direct Airtable fee response - %d chars",
@@ -700,6 +812,7 @@ class AIService:
                 context_fingerprint,
                 direct_course_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "chat() delivered direct Airtable course response - %d chars",
@@ -721,6 +834,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
             return full_response, selected_agent
 
@@ -767,6 +881,7 @@ class AIService:
             context_fingerprint,
             full_response,
             selected_agent,
+            owner_id,
         )
         if not full_response:
             full_response = (
@@ -780,6 +895,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Trace one specialist and normalize all output to whole-word chunks."""
         response_chunks: list[str] = []
@@ -794,6 +910,7 @@ class AIService:
                 message,
                 session_id,
                 context_fingerprint,
+                owner_id,
             ):
                 if chunk:
                     response_chunks.append(chunk)
@@ -818,6 +935,7 @@ class AIService:
         message: str,
         session_id: str,
         context_fingerprint: str | None = None,
+        owner_id: str = DEFAULT_OWNER_ID,
     ) -> AsyncIterator[tuple[str, Agent | None]]:
         """Run one selected specialist and yield its content and identity."""
         cached = await asyncio.to_thread(
@@ -825,6 +943,7 @@ class AIService:
             message,
             session_id,
             context_fingerprint,
+            owner_id,
         )
         if cached:
             response, agent = cached
@@ -833,29 +952,65 @@ class AIService:
             yield "", agent
             return
 
+        mixed_response = await self._direct_mixed_advisor_response(message)
+        if mixed_response:
+            selected_agent = AGENTS_BY_NAME["Simon"]
+            await asyncio.to_thread(
+                self.set_session_agent,
+                session_id,
+                selected_agent,
+            )
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                mixed_response,
+                selected_agent,
+                owner_id,
+            )
+            logger.info(
+                "stream() delivered combined Alex and Simon response - %d chars",
+                len(mixed_response),
+            )
+            for chunk in iter_response_chunks(mixed_response):
+                yield chunk, None
+            yield "", selected_agent
+            return
+
         selected_agent = await asyncio.to_thread(
             self.select_agent,
             message,
             session_id,
         )
 
-        direct_student_response = (
+        direct_alex_response = (
             _direct_student_record_response(message)
+            or _direct_greeting_response(message)
             if selected_agent.name == "Alex"
             else None
         )
-        if direct_student_response:
+        if direct_alex_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             await asyncio.to_thread(
                 self.set_session_agent,
                 session_id,
                 selected_agent,
             )
-            logger.info(
-                "stream() delivered direct student-record response - %d chars",
-                len(direct_student_response),
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                direct_alex_response,
+                selected_agent,
+                owner_id,
             )
-            for chunk in iter_response_chunks(direct_student_response):
+            logger.info(
+                "stream() delivered direct Alex response - %d chars",
+                len(direct_alex_response),
+            )
+            for chunk in iter_response_chunks(direct_alex_response):
                 yield chunk, None
             yield "", selected_agent
             return
@@ -880,6 +1035,7 @@ class AIService:
                 context_fingerprint,
                 direct_fee_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "stream() delivered direct Airtable fee response - %d chars",
@@ -910,6 +1066,7 @@ class AIService:
                 context_fingerprint,
                 direct_course_response,
                 selected_agent,
+                owner_id,
             )
             logger.info(
                 "stream() delivered direct Airtable course response - %d chars",
@@ -938,6 +1095,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
             yield "", selected_agent
             return
@@ -993,6 +1151,7 @@ class AIService:
                     context_fingerprint,
                     full_response,
                     selected_agent,
+                    owner_id,
                 )
             else:
                 fallback = (
@@ -1040,6 +1199,7 @@ class AIService:
                 context_fingerprint,
                 full_response,
                 selected_agent,
+                owner_id,
             )
         else:
             fallback = (

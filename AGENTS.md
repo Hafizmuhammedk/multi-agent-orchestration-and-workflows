@@ -18,8 +18,10 @@ repository. Read it before changing code.
 
 ## Product purpose
 
-The backend is a FastAPI customer-support system for Mentrex Academy. It routes
-each user request to exactly one specialist:
+The backend is a FastAPI customer-support system for Mentrex Academy. It
+normally routes each user request to exactly one specialist. An explicit mixed
+course-information and fee request uses the concurrent Alex and Simon direct
+Airtable path and returns one combined response:
 
 - **Alex - Course Advisor**
   - Courses, programs, admissions, eligibility, schedules, certifications,
@@ -49,10 +51,13 @@ Routing is implemented in `backend/app/services/agent_router.py`.
 Priority:
 
 1. Explicit PDF/document intent routes to Ethan.
-2. Financial or callback intent routes to Simon.
-3. Course/academy/admission intent routes to Alex.
-4. Short or ambiguous follow-ups stay with the previous specialist.
-5. Greetings and otherwise unclear requests default to Alex.
+2. An explicit request for both course information and fees runs the verified
+   Alex course lookup and Simon fee lookup concurrently, then returns one
+   combined response with labelled sections.
+3. Financial or callback intent routes to Simon.
+4. Course/academy/admission intent routes to Alex.
+5. Short or ambiguous follow-ups stay with the previous specialist.
+6. Greetings and otherwise unclear requests default to Alex.
 
 An explicit new intent must override the previous specialist. Do not move this
 responsibility into the frontend.
@@ -71,6 +76,8 @@ Request
   -> direct safe data path when applicable
        course list -> Airtable
        fee request -> Airtable + financial guard
+       mixed course-information + fee request -> concurrent Airtable lookups
+         + combined Alex and Simon response
        student-record request -> guarded refusal
        PDF request -> Pinecone retrieval + guarded Ethan generation
   -> otherwise run the selected specialist model

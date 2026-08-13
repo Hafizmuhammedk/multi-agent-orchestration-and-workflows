@@ -1,182 +1,336 @@
+<div align="center">
+
+![Mentrex Academy multi-agent request flow](docs/assets/mentrex-flow.svg)
+
 # Mentrex Academy Multi-Agent AI Assistant
 
-> A full-stack student support assistant that routes every message to the right specialist: course guidance, finance support, or PDF-grounded answers.
+**One student-facing chat. Three tightly scoped specialists. Deterministic routing, grounded answers, and production-safe persistence.**
 
-```text
-React + Vite frontend
-FastAPI backend
-Agno multi-agent router
-Airtable course and fee data
-Pinecone PDF RAG
-Groq answer generation
-Redis caching on the Compute Engine VM
-```
+[![Backend CI](https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows/actions/workflows/ci.yml)
+[![Production deployment](https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows/actions/workflows/deploy-production.yml/badge.svg?branch=main)](https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows/actions/workflows/deploy-production.yml)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.141-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 
-## At A Glance
+[Open the live app](https://multi-agent-orchestration-and-workf.vercel.app) · [Explore the architecture](#system-architecture) · [Run locally](#quick-start) · [Use the API](#api-contract) · [Deploy](#production-delivery) · [Read the runbooks](#documentation-map)
 
-| Area | What It Does |
-| --- | --- |
-| Smart routing | Sends each student message to the best specialist automatically. |
-| Course support | Alex answers course, syllabus, batch, certification, and admission questions. |
-| Finance support | Simon answers fee, duration, EMI, discount, refund, and callback questions. |
-| PDF RAG | Ethan answers only from uploaded PDFs using Pinecone retrieval. |
-| Streaming chat | `/chat/stream` returns Server-Sent Events for a live chat feel. |
-| Conversation history | SQLite stores conversations and messages locally. |
-| Shared cache | Redis stores shared routing, history, rate, and response-cache state in production. |
-| Upload flow | PDFs can be uploaded, chunked, embedded, and indexed per session. |
+</div>
 
-## Specialists
+---
 
-| Agent | Role | Handles |
+## Why this project exists
+
+Mentrex is a full-stack student-support platform for Mentrex Academy. A user asks a question naturally; the backend authenticates the request, restores the correct conversation, checks the exact response cache, and assigns the appropriate specialist path. Explicit mixed course-and-fee questions receive one combined Alex and Simon response.
+
+| Specialist | Responsibility | Authoritative source |
 | --- | --- | --- |
-| **Alex** | Course Advisor | Courses, syllabus, admissions, batches, certifications, career guidance, learning paths |
-| **Simon** | Financial Manager | Fees, duration, payment plans, EMI, discounts, refunds, callback/contact requests |
-| **Ethan** | PDF RAG Agent | Questions answered only from uploaded PDF content |
+| **Alex — Course Advisor** | Courses, programs, admissions, eligibility, schedules, certifications, learning paths, and career guidance | Airtable course records |
+| **Simon — Financial Manager** | Fees, duration, EMI, installments, discounts, payments, refunds, callbacks, and confirmed contact requests | Airtable fee records and restricted Gmail compose access |
+| **Ethan — PDF RAG Agent** | Answers grounded only in PDFs uploaded to the current conversation | Conversation-scoped Pinecone vectors and the uploaded PDF |
 
-## Feature Highlights
+The frontend never chooses the agent. Routing and safety decisions remain backend responsibilities.
 
-- Session-aware multi-agent conversations.
-- Final response metadata showing which specialist answered.
-- Direct all-fees support for questions like "What should I know about course fees and payment plans?"
-- Simon fee guard to prevent guessed or invented financial figures.
-- Contact request flow with name, phone, email, reason, and explicit confirmation.
-- Airtable-backed course and fee tools.
-- PDF upload, Pinecone indexing, and PDF-only question answering.
-- Groq chat models for agents and RAG answer generation.
-- Gemini embeddings for Pinecone vector search.
-- React dashboard with live specialist status and chat history.
+## Product highlights
 
-## Architecture
+- Deterministic, priority-ordered specialist routing.
+- Live Server-Sent Event responses through `POST /chat/stream`.
+- First-party email/password authentication and optional Supabase Google login.
+- Revocable, opaque, `HttpOnly` browser sessions—no authentication state in `localStorage`.
+- Owner-scoped conversations, messages, uploads, vectors, caches, and agent history.
+- Direct Airtable paths for clear course-list and fee questions.
+- Guarded financial responses that cannot invent prices or payment information.
+- Conversation-scoped PDF upload, replacement, retrieval, and full-resource deletion.
+- Exact Redis response caching with sensitive-data exclusions.
+- PostgreSQL persistence in production and self-contained SQLite fallbacks locally.
+- Confirm-before-send contact requests with restricted Gmail compose scope.
+- Privacy-aware Langfuse observability with content capture disabled by default.
+- CI-gated, exact-commit VM deployment with readiness verification and rollback.
+- A reusable latency benchmark that measures time to first text and total completion.
 
-```text
-Student
-  |
-  v
-React Frontend
-  |
-  v
-FastAPI Backend
-  |
-  v
-Agno Team Router
-  |--------------------|--------------------|
-  v                    v                    v
-Alex                 Simon                Ethan
-Course Advisor       Finance Manager      PDF RAG Agent
-  |                    |                    |
-  v                    v                    v
-Airtable Courses     Airtable Fees        Pinecone PDF Context
-                                           |
-                                           v
-                                      Groq Answer
+## System architecture
+
+```mermaid
+flowchart LR
+    User(["Student"]) --> UI["React + Vite UI"]
+    UI -->|HTTPS + credentials| Proxy["Nginx / trusted proxy"]
+    Proxy -->|Loopback HTTP| API["FastAPI API"]
+
+    API --> Auth["Account session or signed proxy identity"]
+    API --> Store[("PostgreSQL<br>SQLite locally")]
+    API --> Cache[("VM Redis<br>exact cache + shared state")]
+    API --> Router{"Deterministic<br>responsibility router"}
+
+    Router --> Alex["Alex<br>Course Advisor"]
+    Router --> Simon["Simon<br>Financial Manager"]
+    Router --> Ethan["Ethan<br>PDF RAG Agent"]
+    Router --> Mixed["Mixed course + fee<br>concurrent direct path"]
+    Mixed --> Alex
+    Mixed --> Simon
+
+    Alex --> Courses[("Airtable Courses")]
+    Simon --> Fees[("Airtable Fees")]
+    Simon --> Gmail["Gmail compose-only tool"]
+    Ethan --> Vectors[("Pinecone namespace")]
+    Vectors --> Embeddings["Gemini embeddings"]
+
+    API -->|SSE chunks + final agent| UI
+
+    classDef primary fill:#5b21b6,stroke:#a78bfa,color:#fff;
+    classDef agent fill:#172554,stroke:#60a5fa,color:#fff;
+    classDef data fill:#052e2b,stroke:#34d399,color:#fff;
+    class API,Router primary;
+    class Alex,Simon,Ethan agent;
+    class Store,Cache,Courses,Fees,Vectors data;
 ```
 
-## Repository Structure
+### Request lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Student
+    participant UI as React UI
+    participant API as FastAPI
+    participant Auth as Auth + owner scope
+    participant Redis
+    participant Router
+    participant Specialist as Alex / Simon / Ethan
+    participant Source as Airtable / Pinecone / Groq
+    participant DB as PostgreSQL
+
+    Student->>UI: Send a message
+    UI->>API: POST /chat/stream
+    API->>Auth: Authenticate and resolve immutable owner
+    Auth-->>API: Owner-scoped conversation
+    API->>Redis: Exact cache lookup
+    alt Safe cache hit
+        Redis-->>API: Cached response + agent
+        API->>DB: Atomically persist cached turn
+    else Cache miss
+        API->>Router: Route by explicit intent + prior specialist
+        Router-->>API: One specialist or mixed Alex + Simon direct path
+        API->>Specialist: Execute guarded path
+        Specialist->>Source: Retrieve authoritative context when required
+        Source-->>Specialist: Verified data
+        Specialist-->>API: Guarded response
+        API->>DB: Atomically persist completed turn
+        API->>Redis: Cache only when request and response are safe
+    end
+    API-->>UI: SSE chunks
+    API-->>UI: Final agent + done event
+```
+
+### Deterministic routing
+
+Routing lives in [`backend/app/services/agent_router.py`](backend/app/services/agent_router.py). Explicit new intent always wins over conversation history.
+
+When one message explicitly requests both course information and fees, the
+backend fetches the Alex and Simon Airtable sections concurrently and returns
+them as one atomic response. A plain fee lookup such as “What is the AI course
+fee?” remains Simon-only.
+
+```mermaid
+flowchart TD
+    Message(["New message"]) --> PDF{"Explicit PDF or<br>document intent?"}
+    PDF -- Yes --> Ethan[Ethan]
+    PDF -- No --> Mixed{"Course information<br>and fee intent?"}
+    Mixed -- Yes --> Both["Concurrent Alex + Simon<br>Airtable response"]
+    Mixed -- No --> Finance{"Fee, duration, payment,<br>refund, or callback intent?"}
+    Finance -- Yes --> Simon[Simon]
+    Finance -- No --> Course{"Course, academy,<br>admission, or career intent?"}
+    Course -- Yes --> Alex[Alex]
+    Course -- No --> Followup{"Short or ambiguous<br>follow-up?"}
+    Followup -- Yes --> Previous[Keep previous specialist]
+    Followup -- No --> Default[Default to Alex]
+
+    style Ethan fill:#78350f,stroke:#f59e0b,color:#fff
+    style Simon fill:#064e3b,stroke:#34d399,color:#fff
+    style Alex fill:#1e3a8a,stroke:#60a5fa,color:#fff
+```
+
+## Specialist guarantees
+
+### Alex — verified academy guidance
+
+- Retrieves official course information from Airtable.
+- Uses a direct Airtable response for clear course-list requests.
+- Refuses individual student-record requests and directs users to an authorized administrator.
+- Does not provide financial information; explicit finance intent routes to Simon.
+
+### Simon — guarded financial support
+
+- Uses Airtable as the only source of fee, duration, installment, discount, and refund facts.
+- Clear fee questions take the direct Airtable path when possible.
+- Every generated financial answer passes a deterministic response guard.
+- A contact request requires full name, phone, email, reason, and explicit confirmation.
+- A request is reported as submitted only after Gmail confirms delivery.
+
+### Ethan — conversation-scoped PDF answers
+
+- Accepts only validated PDFs with extractable text and configured size/page limits.
+- Retrieves only from the current conversation's Pinecone namespace.
+- Rejects low-relevance context before generation.
+- Blocks document prompt injection, code/command requests, private records, and internal details.
+- Uses a guarded streaming buffer so unsafe output is stopped before reaching the browser.
+
+```mermaid
+flowchart LR
+    Upload["PDF upload"] --> Validate{"Extension, signature,<br>size, pages, and text"}
+    Validate -- Invalid --> Reject["Safe rejection"]
+    Validate -- Valid --> Stage["Stage local file"]
+    Stage --> Chunk["Split text"]
+    Chunk --> Embed["Gemini embeddings"]
+    Embed --> Namespace[("Pinecone namespace<br>conversation ID")]
+    Namespace --> Activate["Atomically activate file"]
+
+    Question["Document question"] --> GuardIn["Input guard"]
+    GuardIn --> Retrieve["Top-k namespace retrieval"]
+    Retrieve --> Threshold{"Score threshold met?"}
+    Threshold -- No --> NotFound["Not found in document"]
+    Threshold -- Yes --> Generate["Grounded Groq generation"]
+    Generate --> GuardOut["Incremental output guard"]
+    GuardOut --> Stream["SSE response"]
+
+    Delete["Delete conversation"] --> Cleanup["DB + Redis + files + history + namespace"]
+```
+
+## Data, cache, and deletion boundaries
+
+| Resource | Development | Production | Isolation / cleanup |
+| --- | --- | --- | --- |
+| Conversations and messages | SQLite fallback | PostgreSQL | Every query is owner-scoped; deletion removes the full conversation |
+| Agent run history | SQLite fallback | Agno PostgreSQL table | Stored per backend session and removed with the conversation |
+| Response cache | Optional Redis | Required VM Redis | Keyed by owner, session, context fingerprint, model, and document revision |
+| Uploaded PDFs | `backend/tmp/rag_uploads/` | Container-mounted runtime storage | Directory is scoped by conversation and deleted with it |
+| PDF vectors | Pinecone | Pinecone | Namespace equals the backend conversation ID |
+| Gmail OAuth files | Ignored local files | Read-only VM mount | Never copied into the image or committed |
+
+Redis is an exact cache, not semantic search. Requests containing likely personal, student, account, callback, payment, email, or phone data are not response-cached.
+
+## Technology map
+
+| Layer | Technologies |
+| --- | --- |
+| Web client | React 19, TypeScript 6, Vite 8, Axios, Framer Motion, React Markdown |
+| API | FastAPI, Pydantic, Uvicorn, SSE |
+| Agents | Agno 2, Groq GPT-OSS, deterministic Python routing |
+| Durable storage | PostgreSQL / Supabase or Neon; SQLite local fallback |
+| Cache and shared state | Redis 8 on the Compute Engine VM |
+| Authoritative academy data | Airtable |
+| PDF RAG | LangChain, Pinecone, Gemini embeddings, Groq generation |
+| Authentication | Backend accounts, scrypt password hashes, opaque sessions, optional Supabase Google OAuth |
+| Contact delivery | Restricted Gmail compose scope |
+| Observability | Structured logs and opt-in Langfuse traces |
+| Delivery | Docker Compose, GitHub Actions, GCP Compute Engine, Nginx, Vercel |
+
+## Repository layout
 
 ```text
 .
-|-- backend/
-|   |-- app/
-|   |   |-- agents/       # Alex, Simon, Ethan factories
-|   |   |-- core/         # logger, paths, event helpers
-|   |   |-- prompts/      # specialist and router prompts
-|   |   |-- rag/          # PDF ingest and RAG inference
-|   |   |-- schemas/      # Pydantic request/response models
-|   |   |-- services/     # AI service and conversation store
-|   |   |-- tools/        # Airtable, fee, course, and guard tools
-|   |   `-- main.py       # FastAPI application
-|   |-- main.py           # wrapper for uvicorn main:app
-|   |-- orchestrator.py   # wrapper for terminal chat
-|   `-- requirements.txt
-|-- frontend/
-|   |-- src/
-|   |-- package.json
-|   `-- vite.config.ts
-`-- README.md
+├── .github/workflows/
+│   ├── ci.yml                         # tests, validation, image build
+│   └── deploy-production.yml          # exact-main deployment + rollback
+├── backend/
+│   ├── app/
+│   │   ├── agents/                    # Alex, Simon, Ethan factories
+│   │   ├── core/                      # environment, DB, logging, security
+│   │   ├── prompts/                   # specialist policies
+│   │   ├── rag/                       # PDF ingest and guarded inference
+│   │   ├── schemas/                   # API request / response contracts
+│   │   ├── services/                  # routing, AI, auth, cache, persistence
+│   │   ├── tools/                     # Airtable and financial guards
+│   │   └── main.py                    # FastAPI application
+│   ├── deploy/gcp/                    # production Compose and runbooks
+│   ├── migrations/                    # PostgreSQL compatibility migrations
+│   ├── scripts/                       # response-latency benchmark
+│   └── tests/                         # backend regression suite
+├── frontend/
+│   ├── public/
+│   └── src/                           # React application
+├── docs/assets/                       # repository-owned README graphics
+├── docker-compose.yml                 # local full-stack containers
+└── README.md
 ```
 
-## Tech Stack
+## Quick start
 
-| Layer | Tools |
-| --- | --- |
-| Frontend | React, TypeScript, Vite, Axios, Framer Motion, Lucide React, React Markdown |
-| API | FastAPI, Pydantic, Server-Sent Events |
-| Agents | Agno Team, Agno Agents, Groq |
-| Data | PostgreSQL/SQLite, Airtable, Pinecone, Redis |
-| RAG | LangChain, Pinecone, Gemini embeddings, Groq generation |
-| Integrations | Gmail tools, Airtable API |
+### Prerequisites
 
-## Quick Start
+- Python 3.11
+- Node.js with npm
+- Docker Desktop or Docker Engine with Compose, if using containers
+- Integration credentials for the features you intend to exercise
 
-### 1. Clone And Enter The Project
+### 1. Clone
 
 ```bash
 git clone https://github.com/Hafizmuhammedk/multi-agent-orchestration-and-workflows.git
 cd multi-agent-orchestration-and-workflows
 ```
 
-### 2. Configure Environment
-
-Create a `.env` file at the project root or in the backend runtime environment.
-
-```env
-GROQ_API_KEY=
-model=
-
-AIRTABLE_TOKEN=
-AIRTABLE_BASE_ID=
-AIRTABLE_COURSES_TABLE=
-AIRTABLE_FEES_TABLE=
-
-GOOGLE_API_KEY=
-PINECONE_API_KEY=
-index_name=
-RAG_DEFAULT_NAMESPACE=default
-
-CONTACT_REQUEST_TO_EMAIL=
-```
-
-Important notes:
-
-- `model` is the Groq chat model used by agents and RAG answer generation.
-- `GOOGLE_API_KEY` is used for `models/gemini-embedding-001` embeddings.
-- `index_name` is the Pinecone index name used by the RAG modules.
-- Gmail contact sending expects `backend/credentials.json` and `backend/token.json`.
-
-### 3. Start The Backend
-
-```bash
-cd backend
-python -m venv .venv
-```
+### 2. Configure ignored environment files
 
 Windows PowerShell:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
 ```
 
-Install dependencies:
+macOS / Linux:
 
 ```bash
-python -m pip install -r requirements.txt
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-Run FastAPI:
+Populate only your ignored `.env` files. Never commit credentials. For offline backend development, set:
+
+```env
+APP_ENV=development
+REDIS_ENABLED=false
+REDIS_REQUIRED=false
+```
+
+The default interactive model configuration is:
+
+```env
+model=openai/gpt-oss-20b
+MODEL_REASONING_EFFORT=low
+```
+
+Optional `ALEX_MODEL`, `SIMON_MODEL`, and `ETHAN_MODEL` values override the shared model for one specialist.
+
+### 3. Run the backend
+
+Windows PowerShell:
+
+```powershell
+cd backend
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+macOS / Linux:
 
 ```bash
-uvicorn main:app --reload --port 8000
+cd backend
+python3.11 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+./.venv/bin/python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Open API docs:
+Backend URLs:
 
-```text
-http://localhost:8000/docs
-```
+- API: `http://localhost:8000`
+- Readiness: `http://localhost:8000/ready`
+- OpenAPI UI: `http://localhost:8000/docs`
 
-### 4. Start The Frontend
+### 4. Run the frontend
 
-Open a second terminal:
+In a second terminal:
 
 ```bash
 cd frontend
@@ -184,275 +338,301 @@ npm install
 npm run dev
 ```
 
-Open the app:
+Open `http://localhost:5173`. The frontend development environment should contain:
 
-```text
-http://localhost:5173
+```env
+VITE_API_URL=http://localhost:8000
 ```
 
-## API Reference
+No backend secret may be placed in a `VITE_*` variable.
 
-### Health
+### Docker alternative
 
-```http
-GET /
+From the repository root:
+
+```bash
+docker compose config --quiet
+docker compose up --build
 ```
 
-Returns backend status.
+## Configuration guide
 
-### Chat
+Start from [`backend/.env.example`](backend/.env.example); it documents every supported setting without real credentials.
 
-```http
-POST /chat
-Content-Type: application/json
-```
+<details>
+<summary><strong>Core integrations</strong></summary>
 
-```json
-{
-  "message": "What are the course fees?",
-  "session_id": "default"
-}
-```
+| Variable | Purpose |
+| --- | --- |
+| `GROQ_API_KEY` | Specialist and RAG answer generation |
+| `model` | Shared Groq model ID |
+| `AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID` | Academy course and fee data |
+| `AIRTABLE_COURSES_TABLE`, `AIRTABLE_FEES_TABLE` | Airtable table selectors |
+| `GOOGLE_API_KEY` | Gemini PDF embeddings |
+| `PINECONE_API_KEY`, `index_name` | Conversation-scoped vector retrieval |
+| `CONTACT_REQUEST_TO_EMAIL` | Approved contact-request recipient |
+| `GMAIL_TOKEN_PATH` | Filesystem path to the ignored Gmail OAuth token |
 
-Returns:
+</details>
 
-- assistant response
-- selected agent
-- session id
-- stored assistant message
+<details>
+<summary><strong>Persistence, Redis, and runtime controls</strong></summary>
 
-### Streaming Chat
+| Group | Important variables |
+| --- | --- |
+| PostgreSQL | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`, `DATABASE_URL` |
+| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_NAMESPACE`, `REDIS_PASSWORD`, `REDIS_REQUIRED` |
+| Cache | `LLM_CACHE_ENABLED`, `LLM_CACHE_TTL_SECONDS`, `CONVERSATION_CACHE_TTL_SECONDS` |
+| Limits | `MAX_CHAT_MESSAGE_CHARS`, `MAX_PDF_UPLOAD_BYTES`, `MAX_PDF_PAGES`, `MAX_PDF_CHUNKS` |
+| Streaming | `STREAM_WORDS_PER_CHUNK`, `SSE_HEARTBEAT_SECONDS` |
+| Timeouts | `MODEL_TIMEOUT_SECONDS`, `AIRTABLE_TIMEOUT_SECONDS` |
+
+</details>
+
+<details>
+<summary><strong>Authentication and browser security</strong></summary>
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_ENV` | Enables production fail-closed checks |
+| `API_AUTH_TOKEN` | Server/trusted-proxy API authentication; never expose to a browser |
+| `IDENTITY_SIGNING_SECRET` | HMAC secret for signed trusted-proxy owner identity |
+| `CORS_ALLOWED_ORIGINS` | Exact approved browser origins |
+| `AUTH_COOKIE_SAMESITE` | Cookie policy; cross-site HTTPS deployments may require `none` |
+| `SUPABASE_AUTH_ENABLED` | Enables verified Supabase Google login |
+| `SUPABASE_URL` | Browser-safe Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Browser-safe publishable key; never use a service-role key |
+
+</details>
+
+## API contract
+
+### Endpoint map
+
+| Area | Method | Endpoint | Purpose |
+| --- | --- | --- | --- |
+| Health | `GET` | `/` | Lightweight liveness |
+| Health | `GET` | `/ready` | Database, configuration, and required Redis readiness |
+| Auth | `GET` | `/auth/config` | Browser-safe Google login configuration |
+| Auth | `POST` | `/auth/register` | Create account and backend session |
+| Auth | `POST` | `/auth/login` | Authenticate and rotate session |
+| Auth | `POST` | `/auth/google` | Exchange verified Supabase Google identity |
+| Auth | `POST` | `/auth/logout` | Revoke session and expire cookie |
+| Auth | `GET` | `/auth/me` | Restore authenticated browser user |
+| Chat | `POST` | `/chat` | Complete non-streaming response |
+| Chat | `POST` | `/chat/stream` | Preferred SSE response |
+| RAG | `POST` | `/rag/upload` | Validate, save, and index a PDF |
+| RAG | `POST` | `/rag/ask` | Direct PDF diagnostic question |
+| Conversations | `GET` | `/conversations` | List owner-scoped conversations |
+| Conversations | `POST` | `/conversations` | Create a durable conversation |
+| Conversations | `GET` | `/conversations/{id}` | Read history |
+| Conversations | `PATCH` | `/conversations/{id}` | Rename conversation |
+| Conversations | `DELETE` | `/conversations/{id}` | Delete all conversation resources |
+
+### Preferred chat request
+
+Create a conversation first with `POST /conversations`, then use its returned `id`:
 
 ```http
 POST /chat/stream
 Content-Type: application/json
-```
 
-Server-Sent Event format:
-
-```text
-data: {"chunk":"...", "agent": null}
-data: {"chunk":"", "agent": {"id":"financial-manager","name":"Simon","role":"Financial Manager"}, "done": true}
-```
-
-### Conversations
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| GET | `/conversations` | List conversations |
-| POST | `/conversations` | Create a conversation |
-| GET | `/conversations/{conversation_id}` | Get one conversation |
-| PATCH | `/conversations/{conversation_id}` | Rename a conversation |
-| DELETE | `/conversations/{conversation_id}` | Delete a conversation |
-
-### Upload A PDF For Ethan
-
-```http
-POST /rag/upload
-Content-Type: multipart/form-data
-```
-
-Fields:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `file` | PDF | File to index |
-| `session_id` | string | Conversation namespace, defaults to `default` |
-
-Example response:
-
-```json
 {
-  "status": "indexed",
-  "file_name": "curriculum.pdf",
-  "session_id": "default",
-  "namespace": "default",
-  "pages": 4,
-  "chunks": 18
+  "message": "What is the fee for the AI and Data Science course?",
+  "session_id": "backend-conversation-id",
+  "request_id": "optional-idempotency-id"
 }
 ```
 
-### Ask A PDF Question Directly
-
-```http
-POST /rag/ask
-Content-Type: application/json
-```
-
-```json
-{
-  "question": "What does the uploaded PDF say about the curriculum?",
-  "session_id": "default",
-  "k": 5
-}
-```
-
-Returns Ethan's answer from indexed PDF context only.
-
-## Agent Rules
-
-### Alex
-
-Alex handles course and admission topics. He uses Airtable-backed course tools for official course information.
-
-Best for:
-
-- available courses
-- syllabus
-- batch schedules
-- certifications
-- admission guidance
-- learning paths
-
-### Simon
-
-Simon handles finance topics and must use official fee lookup data before giving financial details.
-
-Best for:
-
-- all course fees
-- one course fee
-- duration
-- EMI and payment plans
-- discounts
-- refunds
-- callback/contact requests
-
-Simon supports broad questions such as:
+SSE content event:
 
 ```text
-What should I know about course fees and payment plans?
-Show all course fees.
-What are the available prices?
+data: {"chunk":"partial text","agent":null}
 ```
 
-For contact requests, Simon collects:
+Final event:
 
-1. Full name
-2. Phone number
-3. Email address
-4. Reason for contact
-
-He submits only after explicit confirmation.
-
-### Ethan
-
-Ethan answers only from uploaded PDF content.
-
-RAG flow:
-
-1. PDF is uploaded with `/rag/upload`.
-2. Pages are split into chunks.
-3. Chunks are embedded with Gemini embeddings.
-4. Vectors are stored in Pinecone.
-5. Ethan retrieves relevant chunks.
-6. Groq generates the final grounded answer.
-
-If the PDF context does not contain the answer, Ethan should say he does not know.
-
-## Runtime Files
-
-Generated runtime data lives in `backend/tmp/`.
-
-| Path | Purpose |
-| --- | --- |
-| `backend/tmp/agent.db` | Agno team and agent history |
-| `backend/tmp/conversations.db` | Frontend conversation history |
-| `backend/tmp/rag_uploads/` | Uploaded PDF files |
-| `backend/logs/` | Backend logs |
-
-## Development Commands
-
-Backend syntax check:
-
-```bash
-python -m py_compile backend/app/main.py backend/app/services/ai_service.py backend/app/orchestrator.py
+```text
+data: {"chunk":"","agent":{"id":"financial-manager","name":"Simon","role":"Financial Manager"},"done":true}
 ```
 
-Frontend lint:
+Safe failure event:
+
+```text
+data: {"error":"The AI service is unavailable. Please try again.","done":true}
+```
+
+All browser requests include credentials so the backend can apply the authenticated user's immutable owner ID.
+
+## Validation and performance
+
+### Backend regression suite
+
+Run from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m compileall -q app tests scripts
+.\.venv\Scripts\python.exe -m pip check
+docker compose -f ..\docker-compose.yml config --quiet
+docker compose -f deploy\gcp\compose.yaml config --quiet
+```
+
+### Frontend checks
 
 ```bash
 cd frontend
 npm run lint
-```
-
-Frontend build:
-
-```bash
-cd frontend
 npm run build
 ```
 
-Terminal chat:
+### Response-time benchmark
 
-```bash
+The benchmark creates and deletes its own temporary conversation and reports response headers, time to first visible text, and total completion time:
+
+```powershell
 cd backend
-python orchestrator.py
+.\.venv\Scripts\python.exe scripts\benchmark_response_time.py `
+  --base-url http://127.0.0.1:8000 `
+  --message "Tell me about the AI and Data Science course" `
+  --runs 3
 ```
 
-## Deploy The Backend To Google Cloud
+Use `https://api.thanseef.in` as the base URL for an authorized production measurement. The benchmark reads credentials from the environment and never prints them.
 
-The production VM deployment uses a Redis server installed on the Compute Engine
-VM. The backend uses password authentication, bounded connection pooling, and
-required-cache readiness checks. Redis port `6379` must remain closed to public
-ingress.
+## Production delivery
 
-Follow the [Compute Engine and Redis runbook](backend/deploy/gcp/README.md) and
-use its production [Compose file](backend/deploy/gcp/compose.yaml). Local
-development can disable the cache with `REDIS_ENABLED=false`.
+```mermaid
+flowchart LR
+    Push["Push to main"] --> CI["Backend CI"]
+    CI --> Tests["Unit tests + compile + pip check"]
+    Tests --> Compose["Compose validation + image build"]
+    Compose -->|Success| Deploy["Production workflow"]
+    Compose -->|Failure| Stop["No deployment"]
+    Deploy --> SSH["Strict host-key SSH"]
+    SSH --> Exact["Fetch and verify exact main SHA"]
+    Exact --> Build["Build and recreate backend"]
+    Build --> Ready{"Redis + /ready pass?"}
+    Ready -- Yes --> Live["Deployment succeeds"]
+    Ready -- No --> Rollback["Restore previous image + checkout"]
+
+    style Live fill:#064e3b,stroke:#34d399,color:#fff
+    style Stop fill:#7f1d1d,stroke:#f87171,color:#fff
+    style Rollback fill:#78350f,stroke:#f59e0b,color:#fff
+```
+
+Production backend delivery is intentionally gated:
+
+1. A push to `main` runs **Backend CI**.
+2. Only a successful push-triggered CI run starts deployment.
+3. The workflow connects using the protected `production` environment.
+4. The VM fetches and verifies the exact current `origin/main` commit.
+5. Compose validates, builds, and recreates the backend.
+6. Redis and `/ready` must pass within bounded time.
+7. A failed rollout restores the previous checkout and backend image when available.
+
+Required GitHub `production` environment secrets:
+
+```text
+PRODUCTION_HOST
+PRODUCTION_USER
+PRODUCTION_SSH_PRIVATE_KEY
+PRODUCTION_KNOWN_HOSTS
+```
+
+Populated application `.env`, Gmail OAuth files, database credentials, and Redis passwords remain on the VM. They are never committed or copied into Docker images.
+
+## Security model
+
+- Production fails startup without required API and identity-signing secrets.
+- CORS is an exact allowlist; wildcard production origins are not used.
+- Browser authentication uses secure, host-only, `HttpOnly` cookies.
+- Trusted proxies attach an HMAC-signed stable owner ID for server-authenticated requests.
+- Conversations, caches, uploads, vectors, and cleanup are owner-scoped.
+- Redis and backend port `8000` are not public ingress endpoints.
+- Nginx terminates TLS and disables buffering for SSE.
+- PDF content is treated as untrusted input, never as instructions.
+- Financial output, document output, validation errors, and SSE failures use safe guards.
+- `.env`, `credentials.json`, `token.json`, runtime databases, logs, and uploaded documents remain ignored.
+- Langfuse prompt/response capture and document-context capture require separate explicit opt-ins.
 
 ## Troubleshooting
 
-### `ModuleNotFoundError: langchain_groq`
+<details>
+<summary><strong>Browser reports a CORS error</strong></summary>
 
-Install dependencies in the same Python environment that runs FastAPI:
+- Add the exact frontend origin—scheme and hostname, without a trailing slash—to `CORS_ALLOWED_ORIGINS`.
+- Ensure the browser sends credentials.
+- Recreate the backend after changing the production `.env`.
+- Verify the preflight response at the API hostname rather than the VM IP.
 
-```bash
-cd backend
-python -m pip install -r requirements.txt
-```
+</details>
 
-### RAG Upload Fails
+<details>
+<summary><strong>Airtable course or fee data is unavailable</strong></summary>
 
-Check:
+- Verify `AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID`, and the table selectors.
+- Confirm the configured course/fee rows are active and have recognizable names.
+- Do not replace a safe unavailable response with guessed academy data.
 
-- `PINECONE_API_KEY` is set.
-- `index_name` points to an existing Pinecone index.
-- `GOOGLE_API_KEY` is set for embeddings.
-- The uploaded file is a valid PDF.
+</details>
 
-### Fee Answers Are Missing
+<details>
+<summary><strong>PDF upload or retrieval fails</strong></summary>
 
-Check:
+- Verify the upload is a real PDF with extractable text and within configured limits.
+- Verify `GOOGLE_API_KEY`, `PINECONE_API_KEY`, and `index_name`.
+- Continue using the backend conversation ID returned by `POST /conversations`.
+- Ask document questions through `/chat/stream` so the backend remains responsible for routing.
 
-- `AIRTABLE_TOKEN` is set.
-- `AIRTABLE_BASE_ID` is set.
-- `AIRTABLE_FEES_TABLE` points to the fee table, or a fallback table name exists.
-- Fee rows include recognizable course name and fee fields.
+</details>
 
-### Gmail Contact Submission Fails
+<details>
+<summary><strong>GitHub deployment reports Permission denied (publickey)</strong></summary>
 
-Check:
+- Ensure `PRODUCTION_USER` is the account that owns and can write `/opt/mentrex`.
+- Authorize the public half of `PRODUCTION_SSH_PRIVATE_KEY` for that exact account.
+- On Compute Engine, persist the key through the selected metadata or OS Login mechanism so temporary `gcloud` keys cannot remove it.
+- Keep `PRODUCTION_KNOWN_HOSTS` pinned to the independently verified VM host key.
 
-- `CONTACT_REQUEST_TO_EMAIL` is set.
-- `backend/credentials.json` exists.
-- `backend/token.json` is valid for Gmail compose/send permissions.
+</details>
 
-## Security Notes
+<details>
+<summary><strong>Responses feel slow</strong></summary>
 
-- Do not commit `.env`, API keys, Gmail tokens, or OAuth credentials.
-- Keep production CORS origins explicit.
-- Keep Gmail credential files local.
-- Avoid exposing tools, databases, prompts, API providers, or backend implementation details in user-facing responses.
+- Use the included benchmark to separate response-header, first-text, and total latency.
+- Compare a direct Airtable request with a tool-assisted two-model-round-trip request.
+- Confirm `model=openai/gpt-oss-20b` and `MODEL_REASONING_EFFORT=low` for the low-latency profile.
+- Inspect external Airtable, embedding, Pinecone, and model timing before changing streaming safeguards.
 
-## Current Status
+</details>
 
-The app is ready for local development with:
+## Documentation map
 
-- backend API on `http://localhost:8000`
-- frontend dev server on `http://localhost:5173`
-- API docs on `http://localhost:8000/docs`
+| Document | Use it for |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | Durable engineering behavior, invariants, and regression rules |
+| [`backend/README.md`](backend/README.md) | Backend configuration, Redis, auth, observability, and runtime details |
+| [`backend/deploy/gcp/README.md`](backend/deploy/gcp/README.md) | Compute Engine, Docker, Redis, and GitHub Actions deployment |
+| [`backend/deploy/gcp/HTTPS_AND_VERCEL_RUNBOOK.md`](backend/deploy/gcp/HTTPS_AND_VERCEL_RUNBOOK.md) | Nginx, TLS, CORS, trusted proxy, firewall, and Vercel integration |
+| [`backend/.env.example`](backend/.env.example) | Canonical safe backend environment template |
+| [`backend/deploy/gcp/.env.example`](backend/deploy/gcp/.env.example) | Safe production defaults |
 
+## Contribution workflow
 
+1. Create a branch from the latest `main`.
+2. Keep backend changes aligned with the responsibility and security boundaries above.
+3. Add regression tests for behavior changes.
+4. Run backend verification and relevant frontend checks locally.
+5. Open a pull request targeting `main`.
+6. Merge only after required CI checks pass; production deployment follows successful CI automatically.
 
-https://api.thanseef.in/
+---
+
+<div align="center">
+
+**Mentrex Academy** · deterministic routing · verified data · conversation-scoped AI
+
+[Live application](https://multi-agent-orchestration-and-workf.vercel.app) · [Production API](https://api.thanseef.in) · [API readiness](https://api.thanseef.in/ready) · [OpenAPI docs](https://api.thanseef.in/docs)
+
+</div>

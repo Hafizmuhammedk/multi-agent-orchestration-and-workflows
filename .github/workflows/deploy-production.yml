@@ -1,7 +1,11 @@
 name: Deploy backend to production
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Backend CI
+    types:
+      - completed
     branches:
       - main
   workflow_dispatch:
@@ -16,6 +20,10 @@ concurrency:
 jobs:
   deploy-production:
     name: Deploy exact commit to GCP VM
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -28,7 +36,7 @@ jobs:
           PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
           PRODUCTION_SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
           PRODUCTION_KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
-          DEPLOY_COMMIT_SHA: ${{ github.sha }}
+          DEPLOY_COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
 
@@ -86,7 +94,10 @@ jobs:
           ssh \
             -i "$private_key_path" \
             -o BatchMode=yes \
+            -o ConnectTimeout=15 \
             -o IdentitiesOnly=yes \
+            -o ServerAliveCountMax=3 \
+            -o ServerAliveInterval=15 \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$known_hosts_path" \
             "${PRODUCTION_USER}@${PRODUCTION_HOST}" \
@@ -96,7 +107,7 @@ jobs:
           readonly deploy_directory=/opt/mentrex
           readonly commit_sha="$1"
           readonly compose_file=backend/deploy/gcp/compose.yaml
-          readonly compose=(sudo -n docker compose -f "$compose_file" --env-file .env)
+          export GIT_TERMINAL_PROMPT=0
 
           if [[ ! "$commit_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Deployment commit validation failed."
@@ -120,22 +131,90 @@ jobs:
             exit 1
           fi
 
-          if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+          if ! checkout_status=$(git status --porcelain --untracked-files=all); then
+            echo "The deployment account cannot read the production checkout."
+            exit 1
+          fi
+
+          if [[ -n "$checkout_status" ]]; then
             echo "The production checkout has local changes; refusing to overwrite them."
             exit 1
           fi
 
-          git fetch --no-tags origin main
+          if ! timeout 60s git fetch --no-tags origin main; then
+            echo "The production checkout could not fetch origin/main non-interactively."
+            exit 1
+          fi
 
           if ! git cat-file -e "${commit_sha}^{commit}" 2>/dev/null; then
             echo "The requested deployment commit was not fetched from origin."
             exit 1
           fi
 
-          if ! git merge-base --is-ancestor "$commit_sha" FETCH_HEAD; then
-            echo "The requested deployment commit is not part of origin/main."
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$commit_sha" ]]; then
+            echo "The requested deployment commit is not the current origin/main tip."
             exit 1
           fi
+
+          if docker info >/dev/null 2>&1; then
+            docker=(docker)
+          elif sudo -n docker info >/dev/null 2>&1; then
+            docker=(sudo -n docker)
+          else
+            echo "The deployment account cannot access Docker non-interactively."
+            exit 1
+          fi
+          compose=("${docker[@]}" compose -f "$compose_file" --env-file .env)
+
+          if [[ ! -f backend/token.json || -L backend/token.json ]]; then
+            echo "The Gmail token mount source must be a regular file."
+            exit 1
+          fi
+          if [[ ! -r backend/token.json ]]; then
+            echo "The deployment account cannot read the Gmail token mount source."
+            exit 1
+          fi
+
+          previous_commit=$(git rev-parse HEAD)
+          rollback_image=mentrex-backend:rollback
+          rollback_available=false
+          rollout_started=false
+          deployment_succeeded=false
+
+          if "${docker[@]}" image inspect mentrex-backend:latest >/dev/null 2>&1; then
+            "${docker[@]}" image tag mentrex-backend:latest "$rollback_image"
+            rollback_available=true
+          fi
+
+          rollback_on_failure() {
+            exit_code=$?
+            if [[ "$exit_code" -eq 0 || "$deployment_succeeded" == true ]]; then
+              return
+            fi
+
+            trap - EXIT
+            set +e
+            echo "Deployment failed; restoring the previous checkout and backend image."
+            git checkout --detach "$previous_commit" >/dev/null 2>&1
+
+            if [[ "$rollout_started" == true && "$rollback_available" == true ]]; then
+              "${docker[@]}" image tag "$rollback_image" mentrex-backend:latest
+              "${compose[@]}" up -d --no-build --force-recreate backend
+              for attempt in {1..12}; do
+                if curl --connect-timeout 2 --max-time 5 -fsS \
+                  http://127.0.0.1:8000/ready >/dev/null; then
+                  echo "Previous backend restored."
+                  break
+                fi
+                sleep 5
+              done
+            else
+              echo "No previous backend image was available for automatic rollback."
+            fi
+
+            exit "$exit_code"
+          }
+          trap rollback_on_failure EXIT
 
           git checkout --detach "$commit_sha"
 
@@ -145,14 +224,54 @@ jobs:
           fi
 
           "${compose[@]}" config --quiet
+          token_gid=$(stat -c '%g' backend/token.json)
+          "${compose[@]}" config --format json | python3 -c '
+          import json
+          import sys
+
+          config = json.load(sys.stdin)
+          service = config.get("services", {}).get("backend", {})
+          environment = {
+              key: "" if value is None else str(value).strip()
+              for key, value in service.get("environment", {}).items()
+          }
+          errors = []
+
+          if environment.get("APP_ENV", "").lower() not in {"production", "prod"}:
+              errors.append("APP_ENV")
+          if environment.get("REDIS_ENABLED", "").lower() != "true":
+              errors.append("REDIS_ENABLED")
+          if environment.get("REDIS_REQUIRED", "").lower() != "true":
+              errors.append("REDIS_REQUIRED")
+          if environment.get("REDIS_HOST") != "host.docker.internal":
+              errors.append("REDIS_HOST")
+          if environment.get("GMAIL_TOKEN_PATH") != "/app/token.json":
+              errors.append("GMAIL_TOKEN_PATH")
+
+          database_configured = bool(environment.get("DATABASE_URL")) or all(
+              environment.get(name) for name in ("DB_HOST", "DB_USER", "DB_PASSWORD")
+          )
+          if not database_configured:
+              errors.append("database")
+
+          token_gid = sys.argv[1]
+          effective_groups = {str(value) for value in service.get("group_add", [])}
+          if token_gid not in effective_groups:
+              errors.append("GMAIL_TOKEN_HOST_GID")
+
+          if errors:
+              print("Production configuration validation failed: " + ", ".join(errors))
+              raise SystemExit(1)
+          ' "$token_gid"
+
+          rollout_started=true
           "${compose[@]}" up -d --build --force-recreate backend
           "${compose[@]}" ps
-          "${compose[@]}" exec -T backend python -c \
-            "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
 
           backend_ready=false
-          for attempt in {1..12}; do
-            if curl -fsS http://127.0.0.1:8000/ready >/dev/null; then
+          for attempt in {1..18}; do
+            if curl --connect-timeout 2 --max-time 5 -fsS \
+              http://127.0.0.1:8000/ready >/dev/null; then
               backend_ready=true
               break
             fi
@@ -161,8 +280,14 @@ jobs:
 
           if [[ "$backend_ready" != true ]]; then
             echo "Backend readiness verification failed."
+            "${compose[@]}" ps
             exit 1
           fi
 
-          curl -fsS http://127.0.0.1:8000/ready
+          "${compose[@]}" exec -T backend python -c \
+            "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
+
+          curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8000/ready
+          deployment_succeeded=true
+          trap - EXIT
           REMOTE_DEPLOY

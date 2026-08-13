@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from agno.db.postgres import PostgresDb
 from agno.db.sqlite import SqliteDb
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine, URL
+from sqlalchemy.engine import Engine, URL, make_url
 from sqlalchemy.pool import NullPool
 
 from app.core.paths import AGENT_DB_PATH, CONVERSATION_DB_PATH
@@ -107,6 +108,14 @@ def create_database_engine(database_url: str | None = None) -> Engine:
             pool_pre_ping=True,
             pool_recycle=300,
         )
+
+    sqlite_database = make_url(url).database
+    if sqlite_database and sqlite_database != ":memory:":
+        # Runtime directories are intentionally absent from fresh Git checkouts.
+        # Create the SQLite parent before SQLAlchemy opens the database so local
+        # development and CI do not depend on an ignored directory already
+        # existing on disk.
+        Path(sqlite_database).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
     return create_engine(
         url,
