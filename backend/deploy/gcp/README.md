@@ -146,10 +146,11 @@ docker compose --env-file ../../../.env logs --tail=100 backend
 
 ### GitHub Actions production deployment
 
-The production workflow deploys only the exact `main` commit that triggered the
-workflow. Configure a GitHub environment named `production` and enable required
-reviewers there when deployment approval is desired. Add these environment
-secrets:
+The production workflow starts only after the `Backend CI` workflow succeeds for
+a push to `main`, and deploys only that exact commit while it remains the current
+`origin/main` tip. A protected manual dispatch can deploy the current `main` tip
+as well. Configure a GitHub environment named `production`, restrict it to the
+`main` branch, and enable required reviewers. Add these environment secrets:
 
 ```text
 PRODUCTION_HOST
@@ -160,9 +161,11 @@ PRODUCTION_KNOWN_HOSTS
 
 `PRODUCTION_USER` should be a dedicated, non-root deployment account. It needs
 read/write access to the Git checkout at `/opt/mentrex`, read-only credentials
-for fetching this repository when the remote is private, and permission to run
-the required Docker Compose commands through non-interactive `sudo`. Keep the
-private key restricted to this deployment account.
+for fetching this repository when the remote is private, and non-interactive
+Docker access either directly or through `sudo -n`. Keep the private key
+restricted to this deployment account. The account that owns the checkout is
+the simplest safe choice; do not point CI at a different account and bypass
+Git's ownership checks.
 
 Store the VM's exact SSH host-key line in `PRODUCTION_KNOWN_HOSTS`. Obtain the
 key through a trusted administrative path and verify its fingerprint against an
@@ -171,9 +174,15 @@ unverified key discovered dynamically during a workflow run; deployments use
 strict host-key checking and fail when the configured host is absent.
 
 Before enabling the workflow, ensure the VM checkout is clean, the `origin`
-remote can fetch `main`, and `/opt/mentrex/.env` exists with no group or other
-permissions (`chmod 600 /opt/mentrex/.env`). Application credentials remain in
-that VM file and are not GitHub Actions secrets.
+remote can fetch `main` without prompting, and `/opt/mentrex/.env` exists with no
+group or other permissions (`chmod 600 /opt/mentrex/.env`). The workflow also
+requires an existing regular `backend/token.json` file and verifies that its host
+GID matches the effective `GMAIL_TOKEN_HOST_GID`. Application credentials remain
+in the VM files and are not GitHub Actions secrets.
+
+The rollout preserves the previous backend image. If the replacement fails its
+bounded readiness or Redis checks, the workflow restores the previous checkout
+and image before reporting failure.
 
 The Compose file binds the API to VM loopback on port `8000`. Put a VM-local TLS
 reverse proxy in front of it. It must preserve cookies and the exact browser
