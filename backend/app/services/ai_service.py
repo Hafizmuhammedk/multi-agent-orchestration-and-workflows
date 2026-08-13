@@ -16,6 +16,7 @@ from app.agents.ethan import create_mentor_agent
 from app.agents.simon import create_simon_agent
 from app.core.database import get_agent_database
 from app.core.logger import get_logger
+from app.core.model_settings import model_cache_signature
 from app.core.observability import observe_chat, observe_generation, trace_output
 from app.core.paths import rag_session_dir
 from app.core.security import DEFAULT_OWNER_ID
@@ -61,11 +62,11 @@ CACHE_VERSION = "llm-response-v7-owner-scoped"
 try:
     STREAM_WORDS_PER_CHUNK = max(
         1,
-        int(os.getenv("STREAM_WORDS_PER_CHUNK", "1")),
+        int(os.getenv("STREAM_WORDS_PER_CHUNK", "3")),
     )
 except ValueError:
-    logger.warning("Invalid STREAM_WORDS_PER_CHUNK; using 1")
-    STREAM_WORDS_PER_CHUNK = 1
+    logger.warning("Invalid STREAM_WORDS_PER_CHUNK; using 3")
+    STREAM_WORDS_PER_CHUNK = 3
 try:
     SPECIALIST_IDLE_TTL_SECONDS = max(
         60,
@@ -82,6 +83,10 @@ except ValueError:
     MAX_SPECIALIST_SESSIONS = 500
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 _PHONE_RE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")
+_GREETING_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))[\s!,.?]*$",
+    re.IGNORECASE,
+)
 _TRANSIENT_FAILURE_RE = re.compile(
     r"\b(temporarily unavailable|currently unavailable|couldn't read|"
     r"could not be (?:read|completed)|service is unavailable|try again shortly)\b",
@@ -227,7 +232,7 @@ def _cache_key(
 ) -> str:
     payload = {
         "version": CACHE_VERSION,
-        "model": os.getenv("model", ""),
+        "model": model_cache_signature(),
         "message": " ".join(message.split()),
         "context": context_fingerprint or "",
         "owner": owner_id,
@@ -295,6 +300,17 @@ def _direct_student_record_response(message: str) -> str | None:
         "student records from the current backend. Please use an authorized "
         "student-data source or contact the Mentrex Academy admin team for "
         "student-specific details."
+    )
+
+
+def _direct_greeting_response(message: str) -> str | None:
+    """Answer a plain greeting immediately without an unnecessary model call."""
+    if not _GREETING_RE.fullmatch(message):
+        return None
+    return (
+        "Hi, Alex here, Mentrex Academy's Course Advisor. I can help with "
+        "courses, admissions, schedules, certifications, and learning paths. "
+        "How can I help?"
     )
 
 
@@ -667,23 +683,33 @@ class AIService:
             session_id,
         )
 
-        direct_student_response = (
+        direct_alex_response = (
             _direct_student_record_response(message)
+            or _direct_greeting_response(message)
             if selected_agent.name == "Alex"
             else None
         )
-        if direct_student_response:
+        if direct_alex_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             await asyncio.to_thread(
                 self.set_session_agent,
                 session_id,
                 selected_agent,
             )
-            logger.info(
-                "chat() delivered direct student-record response - %d chars",
-                len(direct_student_response),
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                direct_alex_response,
+                selected_agent,
+                owner_id,
             )
-            return direct_student_response, selected_agent
+            logger.info(
+                "chat() delivered direct Alex response - %d chars",
+                len(direct_alex_response),
+            )
+            return direct_alex_response, selected_agent
 
         direct_fee_response = None
         if selected_agent.name == "Simon":
@@ -879,23 +905,33 @@ class AIService:
             session_id,
         )
 
-        direct_student_response = (
+        direct_alex_response = (
             _direct_student_record_response(message)
+            or _direct_greeting_response(message)
             if selected_agent.name == "Alex"
             else None
         )
-        if direct_student_response:
+        if direct_alex_response:
             selected_agent = AGENTS_BY_NAME["Alex"]
             await asyncio.to_thread(
                 self.set_session_agent,
                 session_id,
                 selected_agent,
             )
-            logger.info(
-                "stream() delivered direct student-record response - %d chars",
-                len(direct_student_response),
+            await asyncio.to_thread(
+                self.set_cached_response,
+                message,
+                session_id,
+                context_fingerprint,
+                direct_alex_response,
+                selected_agent,
+                owner_id,
             )
-            for chunk in iter_response_chunks(direct_student_response):
+            logger.info(
+                "stream() delivered direct Alex response - %d chars",
+                len(direct_alex_response),
+            )
+            for chunk in iter_response_chunks(direct_alex_response):
                 yield chunk, None
             yield "", selected_agent
             return

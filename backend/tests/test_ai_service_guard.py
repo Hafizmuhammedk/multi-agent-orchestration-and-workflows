@@ -12,10 +12,12 @@ from app.services.ai_service import (
     AGENTS_BY_NAME,
     AIService,
     _dedupe_repeated_opening,
+    _direct_greeting_response,
     _direct_student_record_response,
     _guard_response_for_agent,
     _is_cacheable_customer_request,
     _resolve_stream_opening,
+    STREAM_WORDS_PER_CHUNK,
     iter_response_chunks,
 )
 
@@ -26,7 +28,7 @@ WORD_CHUNK_RESPONSE = (
 
 class _StreamingSpecialist:
     async def arun(self, *args, **kwargs):
-        for chunk in ("first ", "second"):
+        for chunk in ("first ", "second ", "third ", "fourth"):
             yield RunContentEvent(content=chunk)
 
 
@@ -79,6 +81,19 @@ class StudentRecordRequestTests(unittest.TestCase):
         self.assertIsNotNone(response)
         self.assertIn("Alex here", response)
         self.assertIn("student records", response)
+
+
+class DirectGreetingTests(unittest.TestCase):
+    def test_plain_greeting_has_an_immediate_alex_response(self):
+        response = _direct_greeting_response("Hello!")
+
+        self.assertIsNotNone(response)
+        self.assertIn("Alex here", response)
+
+    def test_greeting_with_a_question_still_uses_the_agent(self):
+        self.assertIsNone(
+            _direct_greeting_response("Hello, which course should I choose?")
+        )
 
 
 class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
@@ -154,10 +169,8 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        self.assertEqual(
-            events,
-            [("Cached ", None), ("response", None), ("", alex)],
-        )
+        self.assertEqual("".join(chunk for chunk, _ in events[:-1]), "Cached response")
+        self.assertEqual(events[-1], ("", alex))
         fee.assert_not_called()
         course.assert_not_called()
 
@@ -222,7 +235,9 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         chunks = [chunk for chunk, _ in events[:-1]]
         self.assertEqual("".join(chunks), WORD_CHUNK_RESPONSE)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
         self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
         service.set_cached_response.assert_called_once_with(
             "What is the fee?",
@@ -254,7 +269,7 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             events,
-            [("first ", None), ("second", None), ("", alex)],
+            [("first second third ", None), ("fourth", None), ("", alex)],
         )
 
     @patch(
@@ -276,7 +291,9 @@ class IncrementalStreamingTests(unittest.IsolatedAsyncioTestCase):
 
         chunks = [chunk for chunk, _ in events[:-1]]
         self.assertEqual("".join(chunks), WORD_CHUNK_RESPONSE)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
         self.assertEqual(events[-1], ("", AGENTS_BY_NAME["Simon"]))
 
 
@@ -287,14 +304,17 @@ class ResponseChunkTests(unittest.TestCase):
 
         self.assertGreater(len(chunks), 1)
         self.assertEqual("".join(chunks), response)
-        self.assertTrue(all(len(chunk.split()) <= 1 for chunk in chunks))
+        self.assertTrue(
+            all(len(chunk.split()) <= STREAM_WORDS_PER_CHUNK for chunk in chunks)
+        )
 
     def test_chunking_never_splits_a_long_word(self):
-        response = "Prefix " + "A" * 70 + " suffix"
+        long_word = "A" * 70
+        response = "Prefix " + long_word + " suffix"
         chunks = list(iter_response_chunks(response))
 
         self.assertEqual("".join(chunks), response)
-        self.assertIn("A" * 70, [chunk.strip() for chunk in chunks])
+        self.assertTrue(any(long_word in chunk for chunk in chunks))
 
     def test_identical_agent_opening_is_not_repeated(self):
         response = (

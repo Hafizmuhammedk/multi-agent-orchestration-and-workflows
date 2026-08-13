@@ -20,6 +20,7 @@ from agno.agent import Agent
 from agno.models.groq import Groq
 from app.core.database import get_agent_database
 from app.core.logger import get_logger
+from app.core.model_settings import get_groq_request_params, get_model_name
 from app.prompts.alex import SYSTEM as ALEX_SYSTEM
 from app.tools.course_tool import (
     get_all_courses,
@@ -33,7 +34,7 @@ logger = get_logger(__name__)
 _ = load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-MODEL = os.getenv("model", "llama-3.3-70b-versatile")
+MODEL = get_model_name("alex")
 try:
     MODEL_TIMEOUT_SECONDS = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
 except ValueError:
@@ -58,6 +59,7 @@ def create_alex_agent(session_id: str = "shared_chat_history") -> Agent:
             api_key=GROQ_API_KEY,
             timeout=MODEL_TIMEOUT_SECONDS,
             max_retries=2,
+            request_params=get_groq_request_params(MODEL),
         ),
         instructions=ALEX_SYSTEM,
         tools=[
