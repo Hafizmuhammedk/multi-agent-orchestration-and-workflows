@@ -5,7 +5,11 @@ from tests.support import configure_test_environment
 configure_test_environment()
 from unittest.mock import patch
 
-from app.tools.course_tool import _find_course_record, direct_airtable_course_response
+from app.tools.course_tool import (
+    _find_course_record,
+    direct_airtable_course_information_response,
+    direct_airtable_course_response,
+)
 
 
 class DirectCourseResponseTests(unittest.TestCase):
@@ -48,6 +52,50 @@ class DirectCourseResponseTests(unittest.TestCase):
 
         self.assertIsNone(response)
         get_courses.assert_not_called()
+
+    @patch("app.tools.course_tool.get_records")
+    def test_mixed_request_gets_specific_verified_course_detail(self, get_records):
+        get_records.return_value = [
+            {
+                "Course Name": "Artificial Intelligence & Data Science",
+                "Description": "Learn applied AI and data science.",
+                "Status": "Active",
+            },
+            {
+                "Course Name": "Web Development",
+                "Description": "Learn frontend and backend development.",
+                "Status": "Active",
+            },
+        ]
+
+        response = direct_airtable_course_information_response(
+            "Tell me about the AI and Data Science course and its fee"
+        )
+
+        self.assertIn("Alex here", response)
+        self.assertIn("Learn applied AI and data science.", response)
+        self.assertNotIn("frontend and backend", response)
+
+    @patch("app.tools.course_tool.get_records")
+    def test_ambiguous_course_name_asks_for_exact_title(self, get_records):
+        get_records.return_value = [
+            {
+                "Course Name": "Artificial Intelligence & Data Science",
+                "Aliases": "AI",
+                "Status": "Active",
+            },
+            {
+                "Course Name": "Artificial Intelligence & Machine Learning",
+                "Aliases": "AI",
+                "Status": "Active",
+            },
+        ]
+
+        response = direct_airtable_course_information_response(
+            "Tell me about the AI course and its fee"
+        )
+
+        self.assertIn("confirm the exact course title", response)
 
 
 if __name__ == "__main__":

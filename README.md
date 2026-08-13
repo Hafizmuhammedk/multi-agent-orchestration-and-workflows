@@ -21,7 +21,7 @@
 
 ## Why this project exists
 
-Mentrex is a full-stack student-support platform for Mentrex Academy. A user asks a question naturally; the backend authenticates the request, restores the correct conversation, checks the exact response cache, and assigns exactly one specialist.
+Mentrex is a full-stack student-support platform for Mentrex Academy. A user asks a question naturally; the backend authenticates the request, restores the correct conversation, checks the exact response cache, and assigns the appropriate specialist path. Explicit mixed course-and-fee questions receive one combined Alex and Simon response.
 
 | Specialist | Responsibility | Authoritative source |
 | --- | --- | --- |
@@ -64,6 +64,9 @@ flowchart LR
     Router --> Alex["Alex<br>Course Advisor"]
     Router --> Simon["Simon<br>Financial Manager"]
     Router --> Ethan["Ethan<br>PDF RAG Agent"]
+    Router --> Mixed["Mixed course + fee<br>concurrent direct path"]
+    Mixed --> Alex
+    Mixed --> Simon
 
     Alex --> Courses[("Airtable Courses")]
     Simon --> Fees[("Airtable Fees")]
@@ -106,7 +109,7 @@ sequenceDiagram
         API->>DB: Atomically persist cached turn
     else Cache miss
         API->>Router: Route by explicit intent + prior specialist
-        Router-->>API: Exactly one specialist
+        Router-->>API: One specialist or mixed Alex + Simon direct path
         API->>Specialist: Execute guarded path
         Specialist->>Source: Retrieve authoritative context when required
         Source-->>Specialist: Verified data
@@ -122,11 +125,18 @@ sequenceDiagram
 
 Routing lives in [`backend/app/services/agent_router.py`](backend/app/services/agent_router.py). Explicit new intent always wins over conversation history.
 
+When one message explicitly requests both course information and fees, the
+backend fetches the Alex and Simon Airtable sections concurrently and returns
+them as one atomic response. A plain fee lookup such as “What is the AI course
+fee?” remains Simon-only.
+
 ```mermaid
 flowchart TD
     Message(["New message"]) --> PDF{"Explicit PDF or<br>document intent?"}
     PDF -- Yes --> Ethan[Ethan]
-    PDF -- No --> Finance{"Fee, duration, payment,<br>refund, or callback intent?"}
+    PDF -- No --> Mixed{"Course information<br>and fee intent?"}
+    Mixed -- Yes --> Both["Concurrent Alex + Simon<br>Airtable response"]
+    Mixed -- No --> Finance{"Fee, duration, payment,<br>refund, or callback intent?"}
     Finance -- Yes --> Simon[Simon]
     Finance -- No --> Course{"Course, academy,<br>admission, or career intent?"}
     Course -- Yes --> Alex[Alex]

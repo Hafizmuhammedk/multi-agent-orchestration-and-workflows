@@ -36,6 +36,22 @@ _COURSE_RE = re.compile(
     r"topics?|eligibility|eligible|apply|join|classes|start date|job)\b",
     re.IGNORECASE,
 )
+_FEE_REQUEST_RE = re.compile(
+    r"\b(fee|fees|price|pricing|cost|tuition)\b",
+    re.IGNORECASE,
+)
+_COURSE_INFORMATION_RE = re.compile(
+    r"\b(tell me about|describe|explain|overview|details?|information|"
+    r"curriculum|syllabus|subjects?|topics?|what (?:will|do) i learn)\b",
+    re.IGNORECASE,
+)
+_COURSE_LIST_RE = re.compile(
+    r"\b(list|show|share|available|offer|offered|providing|provide)\b.*"
+    r"\b(courses|programs|programmes)\b|"
+    r"\b(courses|programs|programmes)\b.*"
+    r"\b(list|show|share|available|offer|offered|providing|provide)\b",
+    re.IGNORECASE,
+)
 _STUDENT_RECORD_RE = re.compile(
     r"\b(students?|learners?)\b.*\b(details?|records?|profile|profiles?|info|"
     r"information|data|id|ids?)\b|"
@@ -45,6 +61,26 @@ _STUDENT_RECORD_RE = re.compile(
 )
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 _PHONE_RE = re.compile(r"(?:^|\s)\+?\d[\d\s().-]{7,}\d(?:\s|$)")
+
+
+def is_mixed_course_fee_request(message: str) -> bool:
+    """Return whether one request explicitly asks for course and fee details.
+
+    A plain phrase such as ``AI course fee`` remains a Simon-only fee lookup.
+    The combined path is reserved for messages that also ask for course
+    information, curriculum, an overview, or the available course list.
+    Document questions remain exclusively owned by Ethan.
+    """
+
+    normalized = " ".join(message.split())
+    if _PDF_RE.search(normalized) or not _FEE_REQUEST_RE.search(normalized):
+        return False
+    if not _COURSE_RE.search(normalized):
+        return False
+    return bool(
+        _COURSE_INFORMATION_RE.search(normalized)
+        or _COURSE_LIST_RE.search(normalized)
+    )
 
 
 def route_agent(message: str, previous_agent: str | None = None) -> AgentName:
