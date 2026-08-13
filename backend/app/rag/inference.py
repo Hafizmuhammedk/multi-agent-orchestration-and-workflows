@@ -13,6 +13,7 @@ from langchain_pinecone import PineconeVectorStore
 from pinecone import Pinecone
 
 from app.core.observability import langchain_callbacks
+from app.core.model_settings import get_groq_request_params, get_model_name
 
 load_dotenv()
 
@@ -122,12 +123,16 @@ def get_llm():
         timeout = max(5, int(os.getenv("MODEL_TIMEOUT_SECONDS", "60")))
     except ValueError:
         timeout = 60
+    model_name = get_model_name("ethan")
+    reasoning_params = get_groq_request_params(model_name)
     return ChatGroq(
-        model=os.getenv("model"),
+        model=model_name,
         api_key=os.getenv("GROQ_API_KEY"),
         temperature=0,
         timeout=timeout,
         max_retries=2,
+        reasoning_effort=reasoning_params.get("reasoning_effort"),
+        reasoning_format=reasoning_params.get("reasoning_format"),
     )
 
 

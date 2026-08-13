@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 from agno.tools.google.gmail import GmailTools
 from app.core.database import get_agent_database
 from app.core.logger import get_logger
+from app.core.model_settings import get_groq_request_params, get_model_name
 from app.core.paths import BACKEND_DIR
 from app.prompts.simon import SYSTEM as SIMON_SYSTEM
 from app.tools.fees_tool import lookup_fee
@@ -35,7 +36,7 @@ logger = get_logger(__name__)
 _ = load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-MODEL = os.getenv("model", "llama-3.3-70b-versatile")
+MODEL = get_model_name("simon")
 CONTACT_REQUEST_TO_EMAIL = os.getenv("CONTACT_REQUEST_TO_EMAIL", "").strip()
 GMAIL_TOKEN_PATH = (
     os.getenv("GMAIL_TOKEN_PATH", "").strip()
@@ -174,6 +175,7 @@ def create_simon_agent(session_id: str = "shared_chat_history") -> Agent:
             api_key=GROQ_API_KEY,
             timeout=MODEL_TIMEOUT_SECONDS,
             max_retries=2,
+            request_params=get_groq_request_params(MODEL),
         ),
         instructions=SIMON_SYSTEM,
         tools=[lookup_fee_tool, submit_contact_request],
