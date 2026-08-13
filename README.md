@@ -52,24 +52,24 @@ The frontend never chooses the agent. Routing and safety decisions remain backen
 
 ```mermaid
 flowchart LR
-    User([Student]) --> UI[React + Vite UI]
-    UI -->|HTTPS + credentials| Proxy[Nginx / trusted proxy]
-    Proxy -->|Loopback HTTP| API[FastAPI API]
+    User(["Student"]) --> UI["React + Vite UI"]
+    UI -->|HTTPS + credentials| Proxy["Nginx / trusted proxy"]
+    Proxy -->|Loopback HTTP| API["FastAPI API"]
 
-    API --> Auth[Account session or signed proxy identity]
-    API --> Store[(PostgreSQL<br/>SQLite locally)]
-    API --> Cache[(VM Redis<br/>exact cache + shared state)]
-    API --> Router{Deterministic<br/>responsibility router}
+    API --> Auth["Account session or signed proxy identity"]
+    API --> Store[("PostgreSQL<br>SQLite locally")]
+    API --> Cache[("VM Redis<br>exact cache + shared state")]
+    API --> Router{"Deterministic<br>responsibility router"}
 
-    Router --> Alex[Alex<br/>Course Advisor]
-    Router --> Simon[Simon<br/>Financial Manager]
-    Router --> Ethan[Ethan<br/>PDF RAG Agent]
+    Router --> Alex["Alex<br>Course Advisor"]
+    Router --> Simon["Simon<br>Financial Manager"]
+    Router --> Ethan["Ethan<br>PDF RAG Agent"]
 
-    Alex --> Courses[(Airtable Courses)]
-    Simon --> Fees[(Airtable Fees)]
-    Simon --> Gmail[Gmail compose-only tool]
-    Ethan --> Vectors[(Pinecone namespace)]
-    Vectors --> Embeddings[Gemini embeddings]
+    Alex --> Courses[("Airtable Courses")]
+    Simon --> Fees[("Airtable Fees")]
+    Simon --> Gmail["Gmail compose-only tool"]
+    Ethan --> Vectors[("Pinecone namespace")]
+    Vectors --> Embeddings["Gemini embeddings"]
 
     API -->|SSE chunks + final agent| UI
 
@@ -124,13 +124,13 @@ Routing lives in [`backend/app/services/agent_router.py`](backend/app/services/a
 
 ```mermaid
 flowchart TD
-    Message([New message]) --> PDF{Explicit PDF or<br/>document intent?}
+    Message(["New message"]) --> PDF{"Explicit PDF or<br>document intent?"}
     PDF -- Yes --> Ethan[Ethan]
-    PDF -- No --> Finance{Fee, duration, payment,<br/>refund, or callback intent?}
+    PDF -- No --> Finance{"Fee, duration, payment,<br>refund, or callback intent?"}
     Finance -- Yes --> Simon[Simon]
-    Finance -- No --> Course{Course, academy,<br/>admission, or career intent?}
+    Finance -- No --> Course{"Course, academy,<br>admission, or career intent?"}
     Course -- Yes --> Alex[Alex]
-    Course -- No --> Followup{Short or ambiguous<br/>follow-up?}
+    Course -- No --> Followup{"Short or ambiguous<br>follow-up?"}
     Followup -- Yes --> Previous[Keep previous specialist]
     Followup -- No --> Default[Default to Alex]
 
@@ -166,23 +166,23 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Upload[PDF upload] --> Validate{Extension, signature,<br/>size, pages, text}
-    Validate -- Invalid --> Reject[Safe rejection]
-    Validate -- Valid --> Stage[Stage local file]
-    Stage --> Chunk[Split text]
-    Chunk --> Embed[Gemini embeddings]
-    Embed --> Namespace[(Pinecone namespace<br/>conversation ID)]
-    Namespace --> Activate[Atomically activate file]
+    Upload["PDF upload"] --> Validate{"Extension, signature,<br>size, pages, and text"}
+    Validate -- Invalid --> Reject["Safe rejection"]
+    Validate -- Valid --> Stage["Stage local file"]
+    Stage --> Chunk["Split text"]
+    Chunk --> Embed["Gemini embeddings"]
+    Embed --> Namespace[("Pinecone namespace<br>conversation ID")]
+    Namespace --> Activate["Atomically activate file"]
 
-    Question[Document question] --> GuardIn[Input guard]
-    GuardIn --> Retrieve[Top-k namespace retrieval]
-    Retrieve --> Threshold{Score threshold met?}
-    Threshold -- No --> NotFound[Not found in document]
-    Threshold -- Yes --> Generate[Grounded Groq generation]
-    Generate --> GuardOut[Incremental output guard]
-    GuardOut --> Stream[SSE response]
+    Question["Document question"] --> GuardIn["Input guard"]
+    GuardIn --> Retrieve["Top-k namespace retrieval"]
+    Retrieve --> Threshold{"Score threshold met?"}
+    Threshold -- No --> NotFound["Not found in document"]
+    Threshold -- Yes --> Generate["Grounded Groq generation"]
+    Generate --> GuardOut["Incremental output guard"]
+    GuardOut --> Stream["SSE response"]
 
-    Delete[Delete conversation] --> Cleanup[DB + Redis + files + history + namespace]
+    Delete["Delete conversation"] --> Cleanup["DB + Redis + files + history + namespace"]
 ```
 
 ## Data, cache, and deletion boundaries
@@ -494,17 +494,17 @@ Use `https://api.thanseef.in` as the base URL for an authorized production measu
 
 ```mermaid
 flowchart LR
-    Push[Push to main] --> CI[Backend CI]
-    CI --> Tests[Unit tests + compile + pip check]
-    Tests --> Compose[Compose validation + image build]
-    Compose -->|Success| Deploy[Production workflow]
-    Compose -->|Failure| Stop[No deployment]
-    Deploy --> SSH[Strict host-key SSH]
-    SSH --> Exact[Fetch and verify exact main SHA]
-    Exact --> Build[Build and recreate backend]
-    Build --> Ready{Redis + /ready pass?}
-    Ready -- Yes --> Live[Deployment succeeds]
-    Ready -- No --> Rollback[Restore previous image + checkout]
+    Push["Push to main"] --> CI["Backend CI"]
+    CI --> Tests["Unit tests + compile + pip check"]
+    Tests --> Compose["Compose validation + image build"]
+    Compose -->|Success| Deploy["Production workflow"]
+    Compose -->|Failure| Stop["No deployment"]
+    Deploy --> SSH["Strict host-key SSH"]
+    SSH --> Exact["Fetch and verify exact main SHA"]
+    Exact --> Build["Build and recreate backend"]
+    Build --> Ready{"Redis + /ready pass?"}
+    Ready -- Yes --> Live["Deployment succeeds"]
+    Ready -- No --> Rollback["Restore previous image + checkout"]
 
     style Live fill:#064e3b,stroke:#34d399,color:#fff
     style Stop fill:#7f1d1d,stroke:#f87171,color:#fff
