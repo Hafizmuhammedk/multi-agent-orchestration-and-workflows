@@ -51,43 +51,58 @@ The frontend never chooses the agent. Routing and safety decisions remain backen
 ## System architecture
 
 ```mermaid
-flowchart TB
-    Student(["Student"]) --> UI["React + Vite"]
-    UI -->|HTTPS| Proxy["Nginx trusted proxy"]
-    Proxy -->|Signed owner identity| API["FastAPI auth + chat"]
-    API <--> Redis[("Redis exact cache")]
-    API --> Router{"Responsibility router"}
+%%{init: {"theme":"base","themeVariables":{"background":"transparent","fontFamily":"ui-sans-serif, system-ui, sans-serif","fontSize":"15px","lineColor":"#64748b"},"flowchart":{"curve":"basis","nodeSpacing":30,"rankSpacing":42,"padding":12}}}%%
+flowchart LR
+    Student(["Student"]) --> UI["Web client<br>React + Vite"]
+    UI -->|HTTPS + credentials| Proxy["Trusted proxy<br>Nginx"]
+    Proxy -->|Signed owner identity| API["Application API<br>FastAPI"]
+    API <-->|Exact cache<br>shared state| Redis[("Redis")]
+    API --> Router{"Deterministic<br>responsibility router"}
 
-    Router --> Alex
-    Router --> Simon
-    Router --> Ethan
-    Router --> Mixed
+    Router -->|Course| Alex["Alex<br>Course Advisor"]
+    Alex --> AlexPath["Course path<br>Airtable + guarded Groq"]
 
-    Alex["Alex — courses"] --> Courses[("Airtable courses")]
-    Simon["Simon — finance + fee guard"] --> Fees[("Airtable fees")]
-    Ethan["Ethan — PDF RAG"] --> RAG["PDF files + Gemini + Pinecone"]
-    Mixed["Alex + Simon — mixed request"] --> Courses
-    Mixed --> Fees
-    Simon --> Gmail["Gmail compose-only"]
+    Router -->|Financial| Simon["Simon<br>Financial Manager"]
+    Simon --> SimonPath["Financial path<br>Airtable + fee guard<br>Groq · confirmed Gmail"]
 
-    Alex --> Response["Guarded response"]
-    Simon --> Response
-    Ethan --> Response
-    Mixed --> Response
-    Response --> Persist
-    Persist["Atomic SQLAlchemy + Agno persistence"] --> Database{"Database backend"}
+    Router -->|Document| Ethan["Ethan<br>PDF RAG Agent"]
+    Ethan --> EthanPath["Document path<br>PDF · Gemini · Pinecone<br>guarded Groq"]
+
+    Router -->|Course + fee| Mixed["Alex + Simon<br>Concurrent direct path"]
+    Mixed --> MixedPath["Parallel verified lookups<br>Airtable courses + fees<br>no model hop"]
+
+    AlexPath --> Response["Guarded response<br>assembly"]
+    SimonPath --> Response
+    EthanPath --> Response
+    MixedPath --> Response
+
+    Response --> Persist["Atomic persistence<br>SQLAlchemy + Agno"]
+    Persist --> SSE["SSE response<br>chunks + final agent"]
+    Persist --> Database{"Database backend"}
     Database -->|Configured / production| Postgres[("PostgreSQL")]
-    Database -.->|Development/test fallback| SQLite[("SQLite files")]
-    Persist --> SSE["SSE chunks + final agent"]
+    Database -.->|Development / tests| SQLite[("SQLite files")]
 
-    classDef primary fill:#5b21b6,stroke:#c4b5fd,color:#fff;
-    classDef agent fill:#172554,stroke:#60a5fa,color:#fff;
-    classDef data fill:#052e2b,stroke:#34d399,color:#fff;
-    classDef external fill:#422006,stroke:#f59e0b,color:#fff;
-    class API,Router,Mixed,Response primary;
+    classDef actor fill:#082f49,stroke:#38bdf8,color:#f0f9ff,stroke-width:2px;
+    classDef client fill:#172554,stroke:#60a5fa,color:#eff6ff,stroke-width:1.5px;
+    classDef edge fill:#111827,stroke:#94a3b8,color:#f8fafc,stroke-width:1.5px;
+    classDef primary fill:#4c1d95,stroke:#c084fc,color:#faf5ff,stroke-width:2px;
+    classDef decision fill:#312e81,stroke:#818cf8,color:#eef2ff,stroke-width:2px;
+    classDef agent fill:#172554,stroke:#60a5fa,color:#eff6ff,stroke-width:2px;
+    classDef mixed fill:#581c87,stroke:#e879f9,color:#fdf4ff,stroke-width:2.5px;
+    classDef data fill:#022c22,stroke:#34d399,color:#ecfdf5,stroke-width:1.5px;
+    classDef external fill:#431407,stroke:#fb923c,color:#fff7ed,stroke-width:1.5px;
+    classDef fallback fill:#27272a,stroke:#a1a1aa,color:#fafafa,stroke-width:1.5px,stroke-dasharray:6 4;
+    class Student actor;
+    class UI client;
+    class Proxy edge;
+    class API,Response,Persist,SSE primary;
+    class Router,Database decision;
     class Alex,Simon,Ethan agent;
+    class Mixed mixed;
     class Redis,Postgres,SQLite data;
-    class Courses,Fees,RAG,Gmail external;
+    class SQLite fallback;
+    class AlexPath,SimonPath,EthanPath,MixedPath external;
+    linkStyle default stroke:#64748b,stroke-width:1.6px;
 ```
 
 SQLite is not a local server. When neither `DATABASE_URL` nor the split
