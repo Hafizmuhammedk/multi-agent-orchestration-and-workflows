@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useTokens } from '../../contexts/TokenContext'
+import type { Agent } from '../../types/chat'
 import { AIBrainIcon } from '../icons/AIBrainIcon'
 import { ChatHistory } from './ChatHistory'
 import type { ChatHistoryEntry } from './sidebar.types'
@@ -22,6 +23,7 @@ function getStoredChatIds(key: string) {
 interface SidebarProps {
   activeChatId: string | null
   chats: ChatHistoryEntry[]
+  currentSpecialist: Agent
   onClose?: () => void
   onChatDelete: (chatId: string) => void
   onChatRename: (chatId: string, title: string) => void
@@ -32,6 +34,7 @@ interface SidebarProps {
 export function Sidebar({
   activeChatId,
   chats,
+  currentSpecialist,
   onClose,
   onChatDelete,
   onChatRename,
@@ -115,7 +118,7 @@ export function Sidebar({
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3"
+      className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-5"
       style={{ background: 'var(--bg-surface)' }}
     >
       {/* 1. VERY TOP MODULE: Header, New Chat & Search */}
@@ -136,8 +139,10 @@ export function Sidebar({
             <h1 className="truncate font-sans text-lg font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               AI Assistant
             </h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              AI Specialist
+            <p className="flex items-center gap-1 text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentSpecialist.name}</span>
+              <span style={{ opacity: 0.5 }}>·</span>
+              <span>{currentSpecialist.role}</span>
             </p>
           </div>
           <button

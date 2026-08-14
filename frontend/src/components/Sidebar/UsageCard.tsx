@@ -102,7 +102,7 @@ export function UsageCard({
             ) : resetCountdown ? (
               `Resets in ${resetCountdown}`
             ) : (
-              'Resets every 12 hrs (00:00 & 12:00)'
+              'Resets every 4 hrs'
             )}
           </span>
           <span className="font-mono text-[10px] font-medium" style={{ color: 'var(--text-secondary)' }}>

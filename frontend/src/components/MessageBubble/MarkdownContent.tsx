@@ -33,6 +33,11 @@ function getCodeBlockDetails(children: ReactNode) {
   return { code, language }
 }
 
+// Shared reveal animation params — slow and cinematic
+const REVEAL_DURATION = 0.65
+const REVEAL_STAGGER = 0.04
+const REVEAL_INITIAL_DELAY = 2
+
 function AnimatedTextNode({
   children,
   as = 'span',
@@ -60,11 +65,12 @@ function AnimatedTextNode({
       <TextReveal
         as={as}
         className={className}
-        duration={0.35}
+        duration={REVEAL_DURATION}
+        initialDelay={REVEAL_INITIAL_DELAY}
         once={true}
         triggerOnMount={true}
         splitBy={splitBy}
-        staggerDelay={0.015}
+        staggerDelay={REVEAL_STAGGER}
         text={children}
       />
     )
@@ -78,12 +84,13 @@ function AnimatedTextNode({
             return (
               <TextReveal
                 as="span"
-                duration={0.35}
+                duration={REVEAL_DURATION}
+                initialDelay={REVEAL_INITIAL_DELAY}
                 key={`${index}-${child.slice(0, 10)}`}
                 once={true}
                 triggerOnMount={true}
                 splitBy={splitBy}
-                staggerDelay={0.015}
+                staggerDelay={REVEAL_STAGGER}
                 text={child}
               />
             )
@@ -232,4 +239,3 @@ export function MarkdownContent({ content, isStreaming = false, shouldReveal = f
     </div>
   )
 }
-
