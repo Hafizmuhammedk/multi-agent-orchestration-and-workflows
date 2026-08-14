@@ -16,7 +16,8 @@ _FINANCIAL_DETAIL_RE = re.compile(
 )
 _NUMBER_RE = re.compile(r"\d")
 _DIRECT_FEE_REQUEST_RE = re.compile(
-    r"\b(fee|fees|price|pricing|cost|tuition)\b",
+    r"\b(fee|fees|price|prices|pricing|cost|costs|tuition|charge|charges|"
+    r"amount|how much)\b",
     re.IGNORECASE,
 )
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")

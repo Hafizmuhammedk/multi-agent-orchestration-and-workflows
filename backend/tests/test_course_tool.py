@@ -38,6 +38,17 @@ class DirectCourseResponseTests(unittest.TestCase):
         get_courses.assert_called_once()
 
     @patch("app.tools.course_tool.get_all_courses")
+    def test_common_course_misspelling_still_gets_course_list(self, get_courses):
+        get_courses.return_value = "### Web Development"
+
+        response = direct_airtable_course_response(
+            "What couses are available and what are the fees?"
+        )
+
+        self.assertIn("Web Development", response)
+        get_courses.assert_called_once()
+
+    @patch("app.tools.course_tool.get_all_courses")
     def test_personalized_guidance_still_uses_alex_agent(self, get_courses):
         response = direct_airtable_course_response("Help me choose what to study")
 

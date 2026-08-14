@@ -38,9 +38,10 @@ _DETAIL_FIELDS = (
     "description",
 )
 _DIRECT_COURSE_LIST_RE = re.compile(
-    r"\b(what|which)\b.*\b(courses|programs|programmes)\b|"
-    r"\b(list|show|share)\b.*\b(courses|programs|programmes)\b|"
-    r"\b(courses|programs|programmes)\b.*\b(available|offer|offered|providing|provide)\b",
+    r"\b(what|which)\b.*\b(courses|couses|corses|programs|programmes)\b|"
+    r"\b(list|show|share)\b.*\b(courses|couses|corses|programs|programmes)\b|"
+    r"\b(courses|couses|corses|programs|programmes)\b.*"
+    r"\b(available|offer|offered|providing|provide)\b",
     re.IGNORECASE,
 )
 

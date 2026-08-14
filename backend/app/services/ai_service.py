@@ -61,7 +61,7 @@ DOCUMENT_REVISION_TTL_SECONDS = max(
     CONVERSATION_CACHE_TTL_SECONDS,
     LLM_CACHE_TTL_SECONDS + 60,
 )
-CACHE_VERSION = "llm-response-v8-mixed-advisor"
+CACHE_VERSION = "llm-response-v9-flexible-mixed-advisor"
 try:
     STREAM_WORDS_PER_CHUNK = max(
         1,

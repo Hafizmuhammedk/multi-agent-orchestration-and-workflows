@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from tests.support import configure_test_environment
 
@@ -9,6 +10,7 @@ from app.tools.fees_tool import (
     _course_key,
     _is_all_fees_query,
 )
+from app.tools.simon_fee_guard import direct_airtable_fee_response
 
 
 class FeeIntentTests(unittest.TestCase):
@@ -31,6 +33,20 @@ class FeeIntentTests(unittest.TestCase):
         ):
             with self.subTest(message=message):
                 self.assertTrue(_is_all_fees_query(message))
+
+    @patch(
+        "app.tools.simon_fee_guard.lookup_fee",
+        return_value="Official fee information for Web Development",
+    )
+    def test_fee_synonyms_use_direct_verified_lookup(self, _lookup_fee):
+        for message in (
+            "What are the charges for Web Development?",
+            "How much is the Web Development course?",
+            "Share the tuition amount for Web Development",
+        ):
+            with self.subTest(message=message):
+                response = direct_airtable_fee_response(message)
+                self.assertIn("official fee information", response.lower())
 
 
 if __name__ == "__main__":
