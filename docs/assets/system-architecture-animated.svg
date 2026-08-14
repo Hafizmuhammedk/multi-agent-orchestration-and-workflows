@@ -1,0 +1,274 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2300" height="780" viewBox="0 0 2300 780" role="img" aria-labelledby="architecture-title architecture-description">
+  <title id="architecture-title">Animated Mentrex end-to-end system architecture</title>
+  <desc id="architecture-description">The flow begins with student authentication, continues through an owner-scoped chat request, Redis cache and deterministic specialist routing, then streams and persists the answer before displaying it to the student.</desc>
+  <defs>
+    <linearGradient id="architecture-background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070b16"/>
+      <stop offset="0.52" stop-color="#11142b"/>
+      <stop offset="1" stop-color="#080b17"/>
+    </linearGradient>
+    <linearGradient id="architecture-primary" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d28d9"/>
+      <stop offset="1" stop-color="#3b1d82"/>
+    </linearGradient>
+    <linearGradient id="architecture-client" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172554"/>
+      <stop offset="1" stop-color="#0f1f48"/>
+    </linearGradient>
+    <linearGradient id="architecture-agent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172554"/>
+      <stop offset="1" stop-color="#111d3d"/>
+    </linearGradient>
+    <linearGradient id="architecture-data" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#064e3b"/>
+      <stop offset="1" stop-color="#022c22"/>
+    </linearGradient>
+    <pattern id="architecture-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M34 0H0V34" fill="none" stroke="#818cf8" stroke-opacity=".045"/>
+    </pattern>
+    <filter id="architecture-glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="architecture-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .phase { fill:#94a3b8; font:600 12px Inter,Segoe UI,sans-serif; letter-spacing:.16em; }
+      .title { fill:#f8fafc; font:700 16px Inter,Segoe UI,sans-serif; }
+      .copy { fill:#cbd5e1; font:500 12px Inter,Segoe UI,sans-serif; }
+      .edge-label { fill:#f5d0fe; font:600 10px Inter,Segoe UI,sans-serif; }
+      .wire { fill:none; stroke:#64748b; stroke-width:1.7; stroke-dasharray:8 7; marker-end:url(#architecture-arrow); animation:architecture-dash 1.25s linear infinite; }
+      .wire-muted { fill:none; stroke:#64748b; stroke-width:1.4; stroke-dasharray:5 7; stroke-opacity:.7; marker-end:url(#architecture-arrow); animation:architecture-dash 1.8s linear infinite; }
+      .client { fill:url(#architecture-client); stroke:#60a5fa; stroke-width:1.6; }
+      .endpoint { fill:#122744; stroke:#38bdf8; stroke-width:1.6; }
+      .primary { fill:url(#architecture-primary); stroke:#c084fc; stroke-width:1.8; }
+      .agent { fill:url(#architecture-agent); stroke:#60a5fa; stroke-width:1.6; }
+      .mixed { fill:#581c87; stroke:#e879f9; stroke-width:1.8; }
+      .data { fill:url(#architecture-data); stroke:#34d399; stroke-width:1.5; }
+      .actor { fill:#082f49; stroke:#38bdf8; stroke-width:1.7; }
+      .pulse { animation:architecture-pulse 3s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+      .pulse-delay { animation-delay:1.4s; }
+      .packet { filter:url(#architecture-glow); }
+      @keyframes architecture-dash { to { stroke-dashoffset:-30; } }
+      @keyframes architecture-pulse { 0%,100% { opacity:.82; } 50% { opacity:1; } }
+      @media (prefers-reduced-motion:reduce) {
+        .wire,.wire-muted,.pulse { animation:none; }
+        .wire { stroke-dasharray:none; }
+        .packet { display:none; }
+      }
+    </style>
+  </defs>
+
+  <rect width="2300" height="780" rx="22" fill="url(#architecture-background)"/>
+  <rect width="2300" height="780" rx="22" fill="url(#architecture-grid)"/>
+  <rect x="1" y="1" width="2298" height="778" rx="21" fill="none" stroke="#8b5cf6" stroke-opacity=".22"/>
+
+  <text x="34" y="44" class="phase">USER</text>
+  <text x="154" y="44" class="phase">WEB CLIENT</text>
+  <text x="385" y="44" class="phase">AUTHENTICATION</text>
+  <text x="636" y="44" class="phase">SESSION &amp; CONVERSATION</text>
+  <text x="905" y="44" class="phase">SECURE REQUEST</text>
+  <text x="1120" y="44" class="phase">CACHE &amp; ROUTING</text>
+  <text x="1482" y="44" class="phase">SPECIALIST EXECUTION</text>
+  <text x="1825" y="44" class="phase">STREAM &amp; PERSIST</text>
+  <text x="2142" y="44" class="phase">ANSWER</text>
+
+  <!-- Main request and response wires -->
+  <path id="flow-user-client" class="wire" d="M112 362H150"/>
+  <path id="flow-client-auth" class="wire" d="M318 362H382"/>
+  <path id="flow-auth-workspace" class="wire" d="M574 362H636"/>
+  <path id="flow-workspace-chat" class="wire" d="M828 362H900"/>
+  <path id="flow-chat-cache" class="wire" d="M1092 362H1137"/>
+  <path id="flow-cache-router" class="wire" d="M1237 362H1305"/>
+  <path id="flow-cache-hit" class="wire-muted" d="M1187 312V248Q1187 220 1215 220H1787Q1815 220 1815 248V312"/>
+  <path id="flow-alex" class="wire" d="M1415 362H1445Q1465 362 1465 342V155Q1465 135 1485 135H1510"/>
+  <path id="flow-simon" class="wire" d="M1415 362H1510"/>
+  <path id="flow-ethan" class="wire" d="M1415 362H1445Q1465 362 1465 382V475Q1465 495 1485 495H1510"/>
+  <path id="flow-mixed" class="wire" d="M1415 362H1440Q1460 362 1460 382V635Q1460 655 1480 655H1510"/>
+  <path id="flow-alex-response" class="wire" d="M1740 135H1780Q1815 135 1815 170V312"/>
+  <path id="flow-simon-response" class="wire" d="M1740 335H1780Q1815 335 1815 348"/>
+  <path id="flow-ethan-response" class="wire" d="M1740 495H1780Q1815 495 1815 412"/>
+  <path id="flow-mixed-response" class="wire" d="M1740 655H1780Q1815 655 1815 412"/>
+  <path id="flow-response-live" class="wire" d="M1905 362H1960"/>
+  <path id="flow-live-received" class="wire" d="M2115 362H2155"/>
+  <path id="flow-response-persist" class="wire-muted" d="M1815 412V572"/>
+  <path id="flow-persist-live" class="wire-muted" d="M1905 615H1932Q1960 615 1960 587V412"/>
+
+  <!-- Authentication, storage, and document wires -->
+  <path class="wire-muted" d="M234 317V192Q234 170 256 170H382"/>
+  <path class="wire-muted" d="M478 215V317"/>
+  <path class="wire-muted" d="M478 407V675Q478 700 503 700H720"/>
+  <path class="wire-muted" d="M732 417V675Q732 700 757 700"/>
+  <path class="wire-muted" d="M1815 658V675Q1815 700 1790 700H1000"/>
+  <path class="wire-muted" d="M1187 312V205"/>
+  <path class="wire-muted" d="M732 417V555Q732 580 757 580H1120"/>
+  <path class="wire-muted" d="M1270 580H1430Q1465 580 1465 545Q1465 495 1510 495"/>
+  <path class="wire-muted" d="M1815 312V192Q1815 170 1793 170H1740"/>
+
+  <!-- Edge labels -->
+  <text x="335" y="348" class="edge-label">EMAIL</text>
+  <text x="263" y="157" class="edge-label">GOOGLE OAUTH · PKCE</text>
+  <text x="490" y="268" class="edge-label">VERIFIED TOKEN</text>
+  <text x="589" y="348" class="edge-label">COOKIE</text>
+  <text x="845" y="348" class="edge-label">MESSAGE</text>
+  <text x="1240" y="348" class="edge-label">MISS</text>
+  <text x="1475" y="122" class="edge-label">COURSE</text>
+  <text x="1450" y="348" class="edge-label">FINANCIAL</text>
+  <text x="1473" y="482" class="edge-label">DOCUMENT</text>
+  <text x="1473" y="642" class="edge-label">COURSE + FEE</text>
+  <text x="1915" y="348" class="edge-label">CHUNKS</text>
+  <text x="1915" y="602" class="edge-label">FINAL EVENT</text>
+
+  <!-- Nodes -->
+  <g>
+    <rect x="24" y="337" width="88" height="50" rx="25" class="actor"/>
+    <text x="68" y="367" text-anchor="middle" class="title">Student</text>
+  </g>
+
+  <g>
+    <rect x="150" y="317" width="168" height="90" rx="14" class="client"/>
+    <text x="234" y="349" text-anchor="middle" class="title">Mentrex web app</text>
+    <text x="234" y="375" text-anchor="middle" class="copy">React + Vite</text>
+    <text x="234" y="394" text-anchor="middle" class="copy">credentials included</text>
+  </g>
+
+  <g>
+    <rect x="382" y="125" width="192" height="90" rx="14" class="client"/>
+    <text x="478" y="158" text-anchor="middle" class="title">Supabase Auth</text>
+    <text x="478" y="184" text-anchor="middle" class="copy">verifies Google identity</text>
+  </g>
+
+  <g>
+    <rect x="382" y="317" width="192" height="90" rx="14" class="endpoint"/>
+    <text x="478" y="346" text-anchor="middle" class="title">Nginx → FastAPI auth</text>
+    <text x="478" y="372" text-anchor="middle" class="copy">register · login · /auth/google</text>
+    <text x="478" y="392" text-anchor="middle" class="copy">revocable backend session</text>
+  </g>
+
+  <g>
+    <rect x="636" y="307" width="192" height="110" rx="14" class="client"/>
+    <text x="732" y="337" text-anchor="middle" class="title">Authenticated workspace</text>
+    <text x="732" y="363" text-anchor="middle" class="copy">GET /auth/me restores login</text>
+    <text x="732" y="383" text-anchor="middle" class="copy">load or create owner-scoped</text>
+    <text x="732" y="402" text-anchor="middle" class="copy">conversation</text>
+  </g>
+
+  <g>
+    <rect x="900" y="307" width="192" height="110" rx="14" class="endpoint"/>
+    <text x="996" y="337" text-anchor="middle" class="title">POST /chat/stream</text>
+    <text x="996" y="363" text-anchor="middle" class="copy">authenticate · rate limit</text>
+    <text x="996" y="383" text-anchor="middle" class="copy">validate owner + conversation</text>
+    <text x="996" y="402" text-anchor="middle" class="copy">begin SSE response</text>
+  </g>
+
+  <g class="pulse">
+    <path d="M1187 307L1237 362L1187 417L1137 362Z" class="primary"/>
+    <text x="1187" y="351" text-anchor="middle" class="title">Redis</text>
+    <text x="1187" y="373" text-anchor="middle" class="copy">exact cache</text>
+  </g>
+
+  <g class="pulse pulse-delay">
+    <path d="M1360 307L1415 362L1360 417L1305 362Z" class="primary"/>
+    <text x="1360" y="351" text-anchor="middle" class="title">Router</text>
+    <text x="1360" y="373" text-anchor="middle" class="copy">deterministic</text>
+  </g>
+
+  <g>
+    <rect x="1510" y="80" width="230" height="110" rx="14" class="agent"/>
+    <circle cx="1536" cy="106" r="6" fill="#60a5fa"/>
+    <text x="1625" y="112" text-anchor="middle" class="title">Alex · Course Advisor</text>
+    <text x="1625" y="139" text-anchor="middle" class="copy">Airtable courses</text>
+    <text x="1625" y="160" text-anchor="middle" class="copy">guarded Groq when needed</text>
+  </g>
+
+  <g>
+    <rect x="1510" y="270" width="230" height="130" rx="14" class="agent"/>
+    <circle cx="1536" cy="296" r="6" fill="#34d399"/>
+    <text x="1625" y="302" text-anchor="middle" class="title">Simon · Financial Manager</text>
+    <text x="1625" y="329" text-anchor="middle" class="copy">Airtable fees + fee guard</text>
+    <text x="1625" y="350" text-anchor="middle" class="copy">guarded Groq</text>
+    <text x="1625" y="371" text-anchor="middle" class="copy">Gmail after confirmation</text>
+  </g>
+
+  <g>
+    <rect x="1510" y="430" width="230" height="130" rx="14" class="agent"/>
+    <circle cx="1536" cy="456" r="6" fill="#f59e0b"/>
+    <text x="1625" y="462" text-anchor="middle" class="title">Ethan · PDF RAG Agent</text>
+    <text x="1625" y="489" text-anchor="middle" class="copy">conversation-only Pinecone</text>
+    <text x="1625" y="510" text-anchor="middle" class="copy">Gemini retrieval</text>
+    <text x="1625" y="531" text-anchor="middle" class="copy">guarded Groq generation</text>
+  </g>
+
+  <g>
+    <rect x="1510" y="600" width="230" height="110" rx="14" class="mixed"/>
+    <text x="1625" y="632" text-anchor="middle" class="title">Alex + Simon concurrently</text>
+    <text x="1625" y="659" text-anchor="middle" class="copy">parallel Airtable lookups</text>
+    <text x="1625" y="680" text-anchor="middle" class="copy">combined answer · no model hop</text>
+  </g>
+
+  <g class="pulse">
+    <rect x="1780" y="312" width="125" height="100" rx="14" class="primary"/>
+    <text x="1842" y="349" text-anchor="middle" class="title">Safe response</text>
+    <text x="1842" y="375" text-anchor="middle" class="copy">guarded stream</text>
+    <text x="1842" y="395" text-anchor="middle" class="copy">cache if safe</text>
+  </g>
+
+  <g>
+    <rect x="1960" y="312" width="155" height="100" rx="14" class="client"/>
+    <text x="2037" y="347" text-anchor="middle" class="title">Live chat answer</text>
+    <text x="2037" y="373" text-anchor="middle" class="copy">append every chunk</text>
+    <text x="2037" y="393" text-anchor="middle" class="copy">show final specialist</text>
+  </g>
+
+  <g>
+    <rect x="2155" y="327" width="120" height="70" rx="35" class="actor"/>
+    <text x="2215" y="356" text-anchor="middle" class="title">Student</text>
+    <text x="2215" y="379" text-anchor="middle" class="copy">receives answer</text>
+  </g>
+
+  <g>
+    <rect x="1780" y="572" width="125" height="86" rx="14" class="primary"/>
+    <text x="1842" y="604" text-anchor="middle" class="title">Persist turn</text>
+    <text x="1842" y="629" text-anchor="middle" class="copy">SQLAlchemy + Agno</text>
+  </g>
+
+  <g>
+    <rect x="1070" y="135" width="234" height="70" rx="35" class="data"/>
+    <text x="1187" y="165" text-anchor="middle" class="title">Redis cache + shared state</text>
+    <text x="1187" y="188" text-anchor="middle" class="copy">conversation-safe exact keys</text>
+  </g>
+
+  <g>
+    <rect x="1120" y="540" width="150" height="80" rx="14" class="data"/>
+    <text x="1195" y="570" text-anchor="middle" class="title">PDF namespace</text>
+    <text x="1195" y="594" text-anchor="middle" class="copy">local file + Pinecone</text>
+    <text x="1195" y="611" text-anchor="middle" class="copy">Gemini embeddings</text>
+  </g>
+
+  <g>
+    <rect x="720" y="660" width="280" height="85" rx="42" class="data"/>
+    <text x="860" y="689" text-anchor="middle" class="title">Configured SQL database</text>
+    <text x="860" y="714" text-anchor="middle" class="copy">users · sessions · conversations · messages · history</text>
+    <text x="860" y="733" text-anchor="middle" class="copy">PostgreSQL production · SQLite development/tests</text>
+  </g>
+
+  <!-- Moving request packets -->
+  <g class="packet" fill="#ffffff">
+    <circle r="4"><animateMotion dur="1.2s" repeatCount="indefinite" path="M112 362H150"/></circle>
+    <circle r="4"><animateMotion begin=".25s" dur="1.2s" repeatCount="indefinite" path="M318 362H382"/></circle>
+    <circle r="4"><animateMotion begin=".5s" dur="1.2s" repeatCount="indefinite" path="M574 362H636"/></circle>
+    <circle r="4"><animateMotion begin=".75s" dur="1.2s" repeatCount="indefinite" path="M828 362H900"/></circle>
+    <circle r="4"><animateMotion begin="1s" dur="1.2s" repeatCount="indefinite" path="M1092 362H1137"/></circle>
+    <circle r="4"><animateMotion begin="1.25s" dur="1.2s" repeatCount="indefinite" path="M1237 362H1305"/></circle>
+    <circle r="4" fill="#60a5fa"><animateMotion begin="1.5s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1445Q1465 362 1465 342V155Q1465 135 1485 135H1510"/></circle>
+    <circle r="4" fill="#34d399"><animateMotion begin="2.1s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1510"/></circle>
+    <circle r="4" fill="#f59e0b"><animateMotion begin="2.7s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1445Q1465 362 1465 382V475Q1465 495 1485 495H1510"/></circle>
+    <circle r="4" fill="#e879f9"><animateMotion begin="3.3s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1440Q1460 362 1460 382V635Q1460 655 1480 655H1510"/></circle>
+    <circle r="4" fill="#c084fc"><animateMotion begin="2s" dur="1.4s" repeatCount="indefinite" path="M1905 362H1960"/></circle>
+    <circle r="4" fill="#38bdf8"><animateMotion begin="2.35s" dur="1.4s" repeatCount="indefinite" path="M2115 362H2155"/></circle>
+  </g>
+</svg>

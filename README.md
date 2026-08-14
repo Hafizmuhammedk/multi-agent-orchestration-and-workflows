@@ -50,8 +50,15 @@ The frontend never chooses the agent. Routing and safety decisions remain backen
 
 ## System architecture
 
-Follow the solid arrows from authentication to the answer displayed in the
-browser. Dotted connections show the SQL, PDF, and cache storage boundaries.
+Follow the animated request arrows from authentication to the answer displayed
+in the browser. Secondary paths show the SQL, PDF, and cache boundaries.
+
+<p align="center">
+  <img src="docs/assets/system-architecture-animated.svg" alt="Animated end-to-end Mentrex system architecture" width="100%">
+</p>
+
+<details>
+<summary>View the editable Mermaid source</summary>
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"background":"transparent","fontFamily":"ui-sans-serif, system-ui, sans-serif","fontSize":"14px","lineColor":"#64748b"},"flowchart":{"curve":"basis","nodeSpacing":28,"rankSpacing":38,"padding":12}}}%%
@@ -109,6 +116,8 @@ flowchart LR
     class AppDB,Redis,PDFStore data;
     linkStyle default stroke:#64748b,stroke-width:1.6px;
 ```
+
+</details>
 
 SQLite is not a local server. When neither `DATABASE_URL` nor the split
 PostgreSQL settings are configured in development, the backend falls back to
