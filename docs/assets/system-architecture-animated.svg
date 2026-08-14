@@ -105,8 +105,10 @@
   <path class="wire-muted" d="M732 417V675Q732 700 757 700"/>
   <path class="wire-muted" d="M1815 658V675Q1815 700 1790 700H1000"/>
   <path class="wire-muted" d="M1187 312V205"/>
-  <path class="wire-muted" d="M732 417V555Q732 580 757 580H1120"/>
-  <path class="wire-muted" d="M1270 580H1430Q1465 580 1465 545Q1465 495 1510 495"/>
+  <path class="wire-muted" d="M732 417V555Q732 580 757 580H880"/>
+  <path class="wire-muted" d="M1055 580H1075"/>
+  <path class="wire-muted" d="M1245 580H1275"/>
+  <path class="wire-muted" d="M1455 580H1460Q1485 580 1485 555V520Q1485 495 1510 495"/>
   <path class="wire-muted" d="M1815 312V192Q1815 170 1793 170H1740"/>
 
   <!-- Edge labels -->
@@ -120,6 +122,7 @@
   <text x="1450" y="348" class="edge-label">FINANCIAL</text>
   <text x="1473" y="482" class="edge-label">DOCUMENT</text>
   <text x="1473" y="642" class="edge-label">COURSE + FEE</text>
+  <text x="792" y="567" class="edge-label">OPTIONAL PDF</text>
   <text x="1915" y="348" class="edge-label">CHUNKS</text>
   <text x="1915" y="602" class="edge-label">FINAL EVENT</text>
 
@@ -165,6 +168,13 @@
     <text x="996" y="402" text-anchor="middle" class="copy">begin SSE response</text>
   </g>
 
+  <g>
+    <rect x="880" y="535" width="175" height="90" rx="14" class="endpoint"/>
+    <text x="967" y="564" text-anchor="middle" class="title">POST /rag/upload</text>
+    <text x="967" y="589" text-anchor="middle" class="copy">validate · stage · extract</text>
+    <text x="967" y="608" text-anchor="middle" class="copy">activate local PDF · chunk</text>
+  </g>
+
   <g class="pulse">
     <path d="M1187 307L1237 362L1187 417L1137 362Z" class="primary"/>
     <text x="1187" y="351" text-anchor="middle" class="title">Redis</text>
@@ -198,8 +208,8 @@
     <rect x="1510" y="430" width="230" height="130" rx="14" class="agent"/>
     <circle cx="1536" cy="456" r="6" fill="#f59e0b"/>
     <text x="1625" y="462" text-anchor="middle" class="title">Ethan · PDF RAG Agent</text>
-    <text x="1625" y="489" text-anchor="middle" class="copy">conversation-only Pinecone</text>
-    <text x="1625" y="510" text-anchor="middle" class="copy">Gemini retrieval</text>
+    <text x="1625" y="489" text-anchor="middle" class="copy">Gemini query embedding</text>
+    <text x="1625" y="510" text-anchor="middle" class="copy">Pinecone top-k + threshold</text>
     <text x="1625" y="531" text-anchor="middle" class="copy">guarded Groq generation</text>
   </g>
 
@@ -243,10 +253,17 @@
   </g>
 
   <g>
-    <rect x="1120" y="540" width="150" height="80" rx="14" class="data"/>
-    <text x="1195" y="570" text-anchor="middle" class="title">PDF namespace</text>
-    <text x="1195" y="594" text-anchor="middle" class="copy">local file + Pinecone</text>
-    <text x="1195" y="611" text-anchor="middle" class="copy">Gemini embeddings</text>
+    <rect x="1075" y="540" width="170" height="80" rx="14" class="endpoint"/>
+    <text x="1160" y="570" text-anchor="middle" class="title">Gemini Embeddings</text>
+    <text x="1160" y="594" text-anchor="middle" class="copy">embedding-001</text>
+    <text x="1160" y="611" text-anchor="middle" class="copy">chunk + query vectors</text>
+  </g>
+
+  <g>
+    <rect x="1275" y="535" width="180" height="90" rx="14" class="data"/>
+    <text x="1365" y="565" text-anchor="middle" class="title">Pinecone Vector DB</text>
+    <text x="1365" y="590" text-anchor="middle" class="copy">versioned chunk vectors</text>
+    <text x="1365" y="610" text-anchor="middle" class="copy">namespace = conversation ID</text>
   </g>
 
   <g>
@@ -268,6 +285,9 @@
     <circle r="4" fill="#34d399"><animateMotion begin="2.1s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1510"/></circle>
     <circle r="4" fill="#f59e0b"><animateMotion begin="2.7s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1445Q1465 362 1465 382V475Q1465 495 1485 495H1510"/></circle>
     <circle r="4" fill="#e879f9"><animateMotion begin="3.3s" dur="2.4s" repeatCount="indefinite" path="M1415 362H1440Q1460 362 1460 382V635Q1460 655 1480 655H1510"/></circle>
+    <circle r="4" fill="#f59e0b"><animateMotion begin="1.1s" dur="1.6s" repeatCount="indefinite" path="M1055 580H1075"/></circle>
+    <circle r="4" fill="#34d399"><animateMotion begin="1.45s" dur="1.6s" repeatCount="indefinite" path="M1245 580H1275"/></circle>
+    <circle r="4" fill="#22d3ee"><animateMotion begin="1.8s" dur="2s" repeatCount="indefinite" path="M1455 580H1460Q1485 580 1485 555V520Q1485 495 1510 495"/></circle>
     <circle r="4" fill="#c084fc"><animateMotion begin="2s" dur="1.4s" repeatCount="indefinite" path="M1905 362H1960"/></circle>
     <circle r="4" fill="#38bdf8"><animateMotion begin="2.35s" dur="1.4s" repeatCount="indefinite" path="M2115 362H2155"/></circle>
   </g>

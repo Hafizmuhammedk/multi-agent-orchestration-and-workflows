@@ -71,7 +71,9 @@ flowchart LR
     AuthAPI -->|Auth user + opaque HttpOnly cookie<br>GET /auth/me restores login| Workspace["Authenticated chat workspace<br>load or create owner-scoped conversation"]
 
     Workspace -.->|GET / POST /conversations| AppDB
-    Workspace -.->|Optional POST /rag/upload| PDFStore[("Conversation PDF namespace<br>validated local PDF<br>Gemini embeddings + Pinecone")]
+    Workspace -.->|Optional PDF| UploadPipeline["POST /rag/upload<br>validate · stage · extract · chunk<br>atomically activate local PDF"]
+    UploadPipeline --> Embeddings["Gemini Embeddings<br>embedding-001<br>document chunk vectors"]
+    Embeddings --> VectorDB[("Pinecone Vector DB<br>versioned chunk vectors<br>namespace = conversation ID")]
     Workspace -->|Student sends message<br>POST /chat/stream + cookie + conversation ID| ChatAPI["Nginx → FastAPI SSE endpoint<br>authenticate · rate limit<br>validate owner + conversation"]
     ChatAPI --> Cache{"Redis exact-cache<br>lookup"}
     Cache <-->|Conversation-safe key| Redis[("Redis<br>cache + shared state")]
@@ -80,8 +82,9 @@ flowchart LR
 
     Router -->|Course| Alex["Alex · Course Advisor<br>Airtable courses<br>guarded Groq when needed"]
     Router -->|Financial| Simon["Simon · Financial Manager<br>Airtable fees + fee guard<br>Groq · Gmail after confirmation"]
-    Router -->|Document| Ethan["Ethan · PDF RAG Agent<br>Pinecone retrieval + Gemini<br>guarded Groq generation"]
-    PDFStore -.->|Current conversation only| Ethan
+    Router -->|Document| Ethan["Ethan · PDF RAG Agent<br>Gemini query embedding<br>Pinecone top-k + threshold<br>guarded Groq generation"]
+    Embeddings -.->|Query embedding| Ethan
+    VectorDB -.->|Top-k current namespace| Ethan
     Router -->|Course + fee| Mixed["Alex + Simon · concurrent path<br>parallel Airtable lookups<br>combined answer · no model hop"]
 
     Alex --> Response
@@ -107,13 +110,13 @@ flowchart LR
     classDef data fill:#022c22,stroke:#34d399,color:#ecfdf5,stroke-width:1.5px;
     class Student,Received actor;
     class Browser,Workspace,LiveAnswer client;
-    class Supabase edge;
-    class AuthAPI,ChatAPI endpoint;
+    class Supabase,Embeddings edge;
+    class AuthAPI,ChatAPI,UploadPipeline endpoint;
     class Response,Persist primary;
     class Cache,Router decision;
     class Alex,Simon,Ethan agent;
     class Mixed mixed;
-    class AppDB,Redis,PDFStore data;
+    class AppDB,Redis,VectorDB data;
     linkStyle default stroke:#64748b,stroke-width:1.6px;
 ```
 
@@ -214,31 +217,83 @@ flowchart TD
 ### Ethan — conversation-scoped PDF answers
 
 - Accepts only validated PDFs with extractable text and configured size/page limits.
+- Uses Gemini `embedding-001` for document-chunk and question embeddings.
+- Stores versioned chunk vectors in Pinecone, isolated by conversation ID namespace.
 - Retrieves only from the current conversation's Pinecone namespace.
 - Rejects low-relevance context before generation.
 - Blocks document prompt injection, code/command requests, private records, and internal details.
 - Uses a guarded streaming buffer so unsafe output is stopped before reaching the browser.
 
+#### Upload and index
+
 ```mermaid
 flowchart LR
-    Upload["PDF upload"] --> Validate{"Extension, signature,<br>size, pages, and text"}
-    Validate -- Invalid --> Reject["Safe rejection"]
-    Validate -- Valid --> Stage["Stage local file"]
-    Stage --> Chunk["Split text"]
-    Chunk --> Embed["Gemini embeddings"]
-    Embed --> Namespace[("Pinecone namespace<br>conversation ID")]
-    Namespace --> Activate["Atomically activate file"]
+    Upload["UI creates conversation<br>POST /rag/upload + PDF"] --> Gate{"Authenticate owner conversation<br>.pdf · file count · byte limit<br>%PDF- signature"}
+    Gate -- Invalid --> Reject["Safe 4xx rejection"]
+    Gate -- Valid --> Ingest["Unique staging file + pypdf<br>page and text limits<br>split 1000 / overlap 200"]
+    Ingest --> Vectorize["Gemini Embeddings<br>model: embedding-001<br>document chunk vectors"]
+    Vectorize --> Namespace[("Pinecone Vector DB<br>versioned deterministic IDs<br>source name + page metadata<br>namespace = conversation ID")]
+    Namespace --> Activate{"Atomic local PDF<br>replacement succeeds?"}
+    Activate -- Failure --> Rollback["Delete staged vector version<br>keep previous PDF"]
+    Activate -- Success --> Publish["Retire older same-name vectors<br>bump document revision<br>remember Ethan"]
 
-    Question["Document question"] --> GuardIn["Input guard"]
-    GuardIn --> Retrieve["Top-k namespace retrieval"]
-    Retrieve --> Threshold{"Score threshold met?"}
-    Threshold -- No --> NotFound["Not found in document"]
-    Threshold -- Yes --> Generate["Grounded Groq generation"]
-    Generate --> GuardOut["Incremental output guard"]
-    GuardOut --> Stream["SSE response"]
-
-    Delete["Delete conversation"] --> Cleanup["DB + Redis + files + history + namespace"]
+    classDef endpoint fill:#1e3a5f,stroke:#38bdf8,color:#f0f9ff;
+    classDef process fill:#172554,stroke:#60a5fa,color:#eff6ff;
+    classDef decision fill:#4c1d95,stroke:#c084fc,color:#faf5ff;
+    classDef data fill:#022c22,stroke:#34d399,color:#ecfdf5;
+    classDef safe fill:#3f1d2e,stroke:#fb7185,color:#fff1f2;
+    class Upload endpoint;
+    class Ingest,Vectorize,Publish process;
+    class Gate,Activate decision;
+    class Namespace data;
+    class Reject,Rollback safe;
 ```
+
+#### Ask and stream
+
+```mermaid
+flowchart LR
+    Question["Document question<br>POST /chat/stream"] --> Cache{"Exact cache hit?<br>includes document revision"}
+    Cache -- Yes --> Cached["Stream cached answer<br>with saved Ethan identity"]
+    Cache -- No --> EthanGate{"Router selects Ethan<br>local PDF exists?<br>input guard passes?"}
+    EthanGate -- No PDF --> UploadFirst["Ask user to upload a PDF"]
+    EthanGate -- Blocked --> Refusal["Safe refusal"]
+    EthanGate -- Allowed --> QueryEmbedding["Gemini Embeddings<br>create question vector"]
+    QueryEmbedding --> Retrieve["Pinecone Vector DB<br>top-k similarity search<br>current namespace only"]
+    Retrieve --> Threshold{"Relevance ≥ configured<br>score threshold?"}
+    Threshold -- No --> NotFound["I don't know from the<br>uploaded document"]
+    Threshold -- Yes --> Generate["Escape source, page, and text<br>treat PDF as untrusted context<br>grounded Groq · temperature 0"]
+    Generate --> Stream["512-character guarded buffer<br>incremental SSE text chunks"]
+    Stream --> Finish["Cache only if safe<br>persist complete turn<br>final Ethan + done event"]
+
+    classDef endpoint fill:#1e3a5f,stroke:#38bdf8,color:#f0f9ff;
+    classDef process fill:#172554,stroke:#60a5fa,color:#eff6ff;
+    classDef decision fill:#4c1d95,stroke:#c084fc,color:#faf5ff;
+    classDef safe fill:#3f1d2e,stroke:#fb7185,color:#fff1f2;
+    class Question endpoint;
+    class Cached,QueryEmbedding,Retrieve,Generate,Stream,Finish process;
+    class Cache,EthanGate,Threshold decision;
+    class UploadFirst,Refusal,NotFound safe;
+```
+
+#### Conversation deletion
+
+```mermaid
+flowchart LR
+    Delete["DELETE /conversations/:conversation_id"] --> Mark["Mark owner-scoped<br>conversation deleting"]
+    Mark --> RemoteCleanup["Delete Pinecone namespace<br>clear Redis cache, routing,<br>revision, rate, and session state"]
+    RemoteCleanup --> LocalCleanup["Delete local PDF directory<br>messages, conversation,<br>and Agno history"]
+    LocalCleanup --> Complete["204 only after cleanup succeeds<br>otherwise restore retryable state"]
+
+    classDef endpoint fill:#1e3a5f,stroke:#38bdf8,color:#f0f9ff;
+    classDef process fill:#172554,stroke:#60a5fa,color:#eff6ff;
+    class Delete endpoint;
+    class Mark,RemoteCleanup,LocalCleanup,Complete process;
+```
+
+Normal product questions use `/chat/stream`, which keeps routing, caching,
+history, and SSE behavior consistent. `/rag/ask` is a non-streaming diagnostic
+endpoint that reuses the same guarded retrieval logic.
 
 ## Data, cache, and deletion boundaries
 
