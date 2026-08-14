@@ -191,29 +191,6 @@ export function UserAvatarPopover() {
                   onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-default)' }}
                 />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.05em' }}>
-                  Email
-                </label>
-                <input
-                  aria-readonly="true"
-                  readOnly
-                  type="email"
-                  value={user.email}
-                  style={{
-                    padding: '0.5rem 0.625rem',
-                    borderRadius: '0.5rem',
-                    background: 'var(--bg-container-low)',
-                    border: '1px solid var(--border-default)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.8125rem',
-                    outline: 'none',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    transition: 'border-color 0.15s',
-                  }}
-                />
-              </div>
               <button
                 type="submit"
                 style={{

@@ -6,7 +6,6 @@ interface UsageCardProps {
   tokensUsed?: number
   isDepleting?: boolean
   resetCountdown?: string
-  onUpgrade?: () => void
 }
 
 export function UsageCard({
@@ -15,7 +14,6 @@ export function UsageCard({
   tokensUsed,
   isDepleting = false,
   resetCountdown,
-  onUpgrade,
 }: UsageCardProps) {
   const remainingPercentage = Math.min(
     100,
@@ -110,30 +108,6 @@ export function UsageCard({
           </span>
         </div>
       </div>
-
-      {/* Upgrade Plan Button */}
-      <button
-        className="mt-3 w-full rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200"
-        onClick={onUpgrade}
-        style={{
-          background: 'var(--accent-bg)',
-          border: '1px solid var(--border-default)',
-          color: 'var(--accent-bright)',
-        }}
-        onMouseEnter={(e) => {
-          const el = e.currentTarget as HTMLElement
-          el.style.background = 'var(--accent-bg-hover)'
-          el.style.borderColor = 'var(--border-strong)'
-        }}
-        onMouseLeave={(e) => {
-          const el = e.currentTarget as HTMLElement
-          el.style.background = 'var(--accent-bg)'
-          el.style.borderColor = 'var(--border-default)'
-        }}
-        type="button"
-      >
-        Upgrade Plan
-      </button>
     </section>
   )
 }

@@ -34,17 +34,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    let x = window.innerWidth / 2
-    let y = window.innerHeight / 2
+    const btn = typeof document !== 'undefined' ? document.getElementById('theme-toggle-btn') : null
+    let x = window.innerWidth - 32
+    let y = 32
 
-    const target = event?.currentTarget || event?.target
-    if (target && typeof target.getBoundingClientRect === 'function') {
-      const rect = target.getBoundingClientRect()
+    if (btn && typeof btn.getBoundingClientRect === 'function') {
+      const rect = btn.getBoundingClientRect()
       x = rect.left + rect.width / 2
       y = rect.top + rect.height / 2
-    } else if (event && typeof event.clientX === 'number') {
+    } else if (event?.currentTarget && typeof event.currentTarget.getBoundingClientRect === 'function') {
+      const rect = event.currentTarget.getBoundingClientRect()
+      x = rect.left + rect.width / 2
+      y = rect.top + rect.height / 2
+    } else if (event?.clientX && event?.clientY) {
       x = event.clientX
       y = event.clientY
+    } else if (event?.target && typeof event.target.getBoundingClientRect === 'function') {
+      const rect = event.target.getBoundingClientRect()
+      x = rect.left + rect.width / 2
+      y = rect.top + rect.height / 2
     }
 
     const endRadius = Math.hypot(
@@ -52,13 +60,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       Math.max(y, window.innerHeight - y)
     )
 
-    document.documentElement.style.setProperty('--vt-x', `${x}px`)
-    document.documentElement.style.setProperty('--vt-y', `${y}px`)
-    document.documentElement.style.setProperty('--vt-r', `${endRadius}px`)
+    document.documentElement.style.setProperty('--vt-x', `${Math.round(x)}px`)
+    document.documentElement.style.setProperty('--vt-y', `${Math.round(y)}px`)
+    document.documentElement.style.setProperty('--vt-r', `${Math.round(endRadius)}px`)
 
-    doc.startViewTransition(() => {
+    try {
+      const transition = doc.startViewTransition(() => {
+        setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
+      })
+
+      if (transition?.ready) {
+        transition.ready.then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 500,
+              easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          )
+        }).catch(() => {})
+      }
+    } catch {
       setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
-    })
+    }
   }
 
   return (

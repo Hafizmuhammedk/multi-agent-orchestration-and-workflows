@@ -1,15 +1,17 @@
-import { AlertCircle, ArrowLeft, ArrowUp, FileCheck2, Loader2, Plus, Square, X } from 'lucide-react'
+import { AlertCircle, ArrowUp, FileCheck2, Loader2, Plus, Square, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   forwardRef,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react'
 import type { Agent, RagUploadResponse } from '../../types/chat'
+import { specialistDefinitions } from '../../types/agent'
 import { AgentPickerMenu } from './AgentPickerMenu'
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024
@@ -59,9 +61,32 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   const [localError, setLocalError] = useState<string | null>(null)
   const [showConfirmRemove, setShowConfirmRemove] = useState(false)
   const [showAgentPicker, setShowAgentPicker] = useState(false)
+  const [agentQuery, setAgentQuery] = useState('')
+  const [selectedAgentIndex, setSelectedAgentIndex] = useState(0)
+
   const activeError = error ?? localError
   const canSend = !disabled && !isStreaming && Boolean(value.trim())
   const canAttach = !disabled && !isUploadingPdf && !uploadedPdf
+
+  const baseAgents = useMemo(() => {
+    return specialistDefinitions.filter(
+      (agent) => agent.id !== 'web-mentor' || hasPdf,
+    )
+  }, [hasPdf])
+
+  const filteredAgents = useMemo(() => {
+    const q = agentQuery.trim().toLowerCase()
+    if (!q) return baseAgents
+    return baseAgents.filter((agent) => {
+      const nameMatch = agent.name.toLowerCase().includes(q)
+      const roleMatch = agent.role.toLowerCase().includes(q)
+      const idMatch = agent.id.toLowerCase().includes(q)
+      const handlesMatch = (agent as any).handles?.some((h: string) =>
+        h.toLowerCase().includes(q),
+      )
+      return nameMatch || roleMatch || idMatch || handlesMatch
+    })
+  }, [baseAgents, agentQuery])
 
   useImperativeHandle(forwardedRef, () => ({ focus: () => textareaRef.current?.focus() }), [])
 
@@ -76,16 +101,63 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     const message = value.trim()
     if (canSend) {
       setShowAgentPicker(false)
+      setAgentQuery('')
       onSend(message)
     }
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Escape' && showAgentPicker) {
-      event.preventDefault()
-      setShowAgentPicker(false)
-      return
+  const handleAgentSelect = (agent: Agent) => {
+    setShowAgentPicker(false)
+    setAgentQuery('')
+    const trimmed = value.trimStart()
+    let nextValue = `@${agent.name} `
+    if (trimmed.startsWith('/')) {
+      const parts = trimmed.split(' ')
+      if (parts.length > 1) {
+        nextValue = `@${agent.name} ${parts.slice(1).join(' ')}`
+      }
     }
+    onChange(nextValue)
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+      const len = nextValue.length
+      textareaRef.current?.setSelectionRange(len, len)
+    })
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showAgentPicker) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setShowAgentPicker(false)
+        return
+      }
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        if (filteredAgents.length > 0) {
+          setSelectedAgentIndex((prev) => (prev + 1) % filteredAgents.length)
+        }
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        if (filteredAgents.length > 0) {
+          setSelectedAgentIndex((prev) => (prev - 1 + filteredAgents.length) % filteredAgents.length)
+        }
+        return
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
+        if (filteredAgents.length > 0) {
+          event.preventDefault()
+          const chosen = filteredAgents[selectedAgentIndex] ?? filteredAgents[0]
+          if (chosen) {
+            handleAgentSelect(chosen)
+            return
+          }
+        }
+      }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submitMessage()
@@ -95,25 +167,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const newValue = event.target.value
     onChange(newValue)
-    // Show agent picker when '/' is typed as the first non-whitespace character
-    const trimmed = newValue.trimStart()
-    if (trimmed === '/') {
-      setShowAgentPicker(true)
-    } else if (showAgentPicker && !trimmed.startsWith('/')) {
-      setShowAgentPicker(false)
-    }
-  }
 
-  const handleAgentSelect = (agent: Agent) => {
-    setShowAgentPicker(false)
-    // Replace the '/' with '@AgentName ' prefix
-    onChange(`@${agent.name} `)
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus()
-      // Place cursor at end
-      const len = `@${agent.name} `.length
-      textareaRef.current?.setSelectionRange(len, len)
-    })
+    // Show agent picker when '/' is typed
+    const trimmed = newValue.trimStart()
+    if (trimmed.startsWith('/')) {
+      setShowAgentPicker(true)
+      setAgentQuery(trimmed.slice(1))
+      setSelectedAgentIndex(0)
+    } else if (showAgentPicker) {
+      setShowAgentPicker(false)
+      setAgentQuery('')
+    }
   }
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -140,11 +204,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
   return (
     <div
-      className="w-full px-3 pb-3 pt-2 sm:px-4 md:px-6"
+      className="w-full px-3 pb-3 pt-2 sm:px-4 md:px-6 pointer-events-auto"
       style={{
-        background: 'linear-gradient(to top, var(--bg-glass-solid) 0%, var(--bg-glass-translucent) 60%, transparent 100%)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        background: 'transparent',
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
       }}
     >
@@ -155,7 +217,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
           hasPdf={hasPdf}
           isOpen={showAgentPicker}
           onClose={() => setShowAgentPicker(false)}
+          onHoverIndex={setSelectedAgentIndex}
           onSelect={handleAgentSelect}
+          query={agentQuery}
+          selectedIndex={selectedAgentIndex}
         />
 
         {/* ── PDF Confirm Remove Banner ─────────────────────────────────── */}
@@ -277,9 +342,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
           </div>
         ) : null}
 
-        {/* ── Main Input Pill ───────────────────────────────────────────── */}
+        {/* ── Main Input Pill with Balanced Optical Alignment ───────────── */}
         <div
-          className="relative flex items-center rounded-[26px] p-1.5 pl-3 pr-1.5 transition-all duration-200"
+          className="relative flex items-center gap-2 rounded-full px-3 py-1.5 transition-all duration-200"
           style={{
             background: 'var(--bg-container-high)',
             border: '1px solid var(--border-default)',
@@ -294,24 +359,56 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
             ref={fileInputRef}
             type="file"
           />
-          <button
-            aria-label={uploadedPdf ? 'A PDF is already attached to this conversation' : 'Attach PDF'}
-            className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={!canAttach}
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              background: 'var(--bg-container-high)',
-              color: 'var(--text-primary)',
-            }}
-            title={uploadedPdf ? 'One PDF per conversation is currently supported' : 'Attach PDF (10 MB maximum)'}
-            type="button"
-          >
-            <Plus aria-hidden="true" className="size-5 stroke-[2]" />
-          </button>
 
+          {/* Add PDF icon button with hover tooltip and float animation */}
+          <div className="group relative flex items-center justify-center shrink-0">
+            <button
+              aria-label={uploadedPdf ? 'A PDF is already attached to this conversation' : 'Attach PDF'}
+              className="flex size-8 sm:size-9 items-center justify-center rounded-full transition-all duration-200 hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              disabled={!canAttach}
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              onMouseEnter={(e) => {
+                if (canAttach) {
+                  const el = e.currentTarget as HTMLElement
+                  el.style.color = 'var(--text-primary)'
+                  el.style.borderColor = 'var(--border-default)'
+                  el.style.boxShadow = '0 0 12px var(--accent-glow)'
+                }
+              }}
+              onMouseLeave={(e) => {
+                const el = e.currentTarget as HTMLElement
+                el.style.color = 'var(--text-secondary)'
+                el.style.borderColor = 'var(--border-subtle)'
+                el.style.boxShadow = 'none'
+              }}
+              type="button"
+            >
+              <Plus aria-hidden="true" className="size-4 sm:size-4.5 stroke-[2.2] transition-transform duration-300 group-hover:rotate-90" />
+            </button>
+
+            {/* Floating tooltip message on hover */}
+            <div
+              className="pointer-events-none absolute bottom-full left-0 mb-3 hidden group-hover:flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium z-50 transition-all duration-200"
+              style={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-default)',
+                color: 'var(--text-primary)',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+              }}
+            >
+              <span>{uploadedPdf ? 'PDF attached' : 'Upload PDF · Document Q&A (Ethan)'}</span>
+            </div>
+          </div>
+
+          {/* Clean Vertically Centered Textarea */}
           <textarea
             aria-label="Message AI Assistant"
-            className="max-h-28 min-h-[36px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2.5 py-1 text-base leading-relaxed outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+            className="max-h-28 min-h-[24px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 text-sm md:text-[14.5px] leading-snug outline-none placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 self-center"
             disabled={disabled}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
@@ -326,10 +423,11 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
             value={value}
           />
 
+          {/* Action Button (Stop or Send) */}
           {isStreaming ? (
             <button
               aria-label="Stop generating"
-              className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-all hover:opacity-90"
+              className="flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95"
               onClick={onStop}
               style={{
                 background: 'var(--accent-main)',
@@ -338,28 +436,25 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
               title="Stop generating"
               type="button"
             >
-              <Square aria-hidden="true" className="size-4" fill="currentColor" />
+              <Square aria-hidden="true" className="size-3.5" fill="currentColor" />
             </button>
           ) : (
             <button
               aria-label="Send message"
-              className={`flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-                canSend ? 'shadow-xs hover:scale-105' : 'cursor-not-allowed'
+              className={`flex size-8 sm:size-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+                canSend ? 'shadow-xs hover:scale-105 active:scale-95 cursor-pointer' : 'cursor-not-allowed opacity-60'
               }`}
               disabled={!canSend}
               onClick={submitMessage}
               style={{
-                background: canSend ? 'var(--accent-main)' : 'var(--bg-container-high)',
-                color: canSend ? 'var(--bg-base)' : 'var(--text-secondary)',
+                background: canSend ? 'var(--accent-main)' : 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                color: canSend ? 'var(--bg-base)' : 'var(--text-muted)',
               }}
               title="Send message"
               type="button"
             >
-              {canSend ? (
-                <ArrowUp aria-hidden="true" className="size-5 stroke-[2.5]" />
-              ) : (
-                <ArrowLeft aria-hidden="true" className="size-5 stroke-[2]" />
-              )}
+              <ArrowUp aria-hidden="true" className="size-4 sm:size-4.5 stroke-[2.5]" />
             </button>
           )}
         </div>
