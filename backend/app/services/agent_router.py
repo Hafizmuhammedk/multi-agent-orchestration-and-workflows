@@ -29,26 +29,53 @@ _CONTACT_REQUEST_RE = re.compile(
     re.IGNORECASE,
 )
 _COURSE_RE = re.compile(
-    r"\b(course|courses|program|programme|syllabus|curriculum|admissions?|"
-    r"enrollment|enrolment|batch|schedule|certification|certificate|career|"
+    r"\b(course|courses|couse|couses|corse|corses|program|programs|programme|"
+    r"programmes|syllabus|curriculum|modules?|course content|learning outcomes?|"
+    r"admissions?|enrollment|enrolment|batch|schedule|certification|certificate|career|"
     r"learning path|student service|placement|trainer|academy|learn|study|"
     r"what to choose|which one should i choose|recommend|teach|subjects?|"
-    r"topics?|eligibility|eligible|apply|join|classes|start date|job)\b",
+    r"topics?|eligibility|eligible|apply|join|classes|start date|job|"
+    r"web development|data science|machine learning|artificial intelligence|"
+    r"ai|ml)\b",
     re.IGNORECASE,
 )
 _FEE_REQUEST_RE = re.compile(
-    r"\b(fee|fees|price|pricing|cost|tuition)\b",
+    r"\b(fee|fees|price|prices|pricing|cost|costs|tuition|charge|charges|"
+    r"amount|how much)\b",
     re.IGNORECASE,
 )
 _COURSE_INFORMATION_RE = re.compile(
-    r"\b(tell me about|describe|explain|overview|details?|information|"
-    r"curriculum|syllabus|subjects?|topics?|what (?:will|do) i learn)\b",
+    r"\b(curriculum|syllabus|subjects?|topics?|modules?|course content|"
+    r"learning outcomes?|what (?:will|do|can) i learn|what (?:is|will be) "
+    r"covered|what does (?:it|the course) cover)\b",
+    re.IGNORECASE,
+)
+_COURSE_TERM = r"(?:courses?|couses?|corses?|programs?|programmes?)"
+_FEE_TERM = (
+    r"(?:fees?|prices?|pricing|costs?|tuition|charges?|amount|how\s+much)"
+)
+_JOIN_TERM = r"(?:and|with|plus|along\s+with|as\s+well\s+as|together\s+with|\+|&)"
+_EXPLICIT_MIXED_RE = re.compile(
+    rf"\b{_COURSE_TERM}\b(?:\s+(?:details?|information|overview))?"
+    rf"\s*{_JOIN_TERM}\s*(?:(?:its|the|their)\s+)?\b{_FEE_TERM}\b|"
+    rf"\b{_FEE_TERM}\b(?:\s+(?:details?|information|overview))?"
+    rf"\s*{_JOIN_TERM}\s*(?:(?:the|a)\s+)?\b{_COURSE_TERM}\b"
+    rf"(?:\s+(?:details?|information|overview))?",
+    re.IGNORECASE,
+)
+_COURSE_DETAILS_RE = re.compile(
+    rf"\b{_COURSE_TERM}\b\s+(?:overview|details?|information|content)\b",
+    re.IGNORECASE,
+)
+_DESCRIBE_WITH_FEE_RE = re.compile(
+    rf"\b(?:tell me about|describe|explain)\b.+?{_JOIN_TERM}\s*"
+    rf"(?:(?:its|the|their)\s+)?\b{_FEE_TERM}\b",
     re.IGNORECASE,
 )
 _COURSE_LIST_RE = re.compile(
     r"\b(list|show|share|available|offer|offered|providing|provide)\b.*"
-    r"\b(courses|programs|programmes)\b|"
-    r"\b(courses|programs|programmes)\b.*"
+    r"\b(courses|couses|corses|programs|programmes)\b|"
+    r"\b(courses|couses|corses|programs|programmes)\b.*"
     r"\b(list|show|share|available|offer|offered|providing|provide)\b",
     re.IGNORECASE,
 )
@@ -75,11 +102,15 @@ def is_mixed_course_fee_request(message: str) -> bool:
     normalized = " ".join(message.split())
     if _PDF_RE.search(normalized) or not _FEE_REQUEST_RE.search(normalized):
         return False
+    if _EXPLICIT_MIXED_RE.search(normalized):
+        return True
     if not _COURSE_RE.search(normalized):
         return False
     return bool(
         _COURSE_INFORMATION_RE.search(normalized)
+        or _COURSE_DETAILS_RE.search(normalized)
         or _COURSE_LIST_RE.search(normalized)
+        or _DESCRIBE_WITH_FEE_RE.search(normalized)
     )
 
 

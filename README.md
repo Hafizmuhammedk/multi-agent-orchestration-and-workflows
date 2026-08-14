@@ -51,38 +51,50 @@ The frontend never chooses the agent. Routing and safety decisions remain backen
 ## System architecture
 
 ```mermaid
-flowchart LR
-    User(["Student"]) --> UI["React + Vite UI"]
-    UI -->|HTTPS + credentials| Proxy["Nginx / trusted proxy"]
-    Proxy -->|Loopback HTTP| API["FastAPI API"]
+flowchart TB
+    Student(["Student"]) --> UI["React + Vite"]
+    UI -->|HTTPS| Proxy["Nginx trusted proxy"]
+    Proxy -->|Signed owner identity| API["FastAPI auth + chat"]
+    API <--> Redis[("Redis exact cache")]
+    API --> Router{"Responsibility router"}
 
-    API --> Auth["Account session or signed proxy identity"]
-    API --> Store[("PostgreSQL<br>SQLite locally")]
-    API --> Cache[("VM Redis<br>exact cache + shared state")]
-    API --> Router{"Deterministic<br>responsibility router"}
+    Router --> Alex
+    Router --> Simon
+    Router --> Ethan
+    Router --> Mixed
 
-    Router --> Alex["Alex<br>Course Advisor"]
-    Router --> Simon["Simon<br>Financial Manager"]
-    Router --> Ethan["Ethan<br>PDF RAG Agent"]
-    Router --> Mixed["Mixed course + fee<br>concurrent direct path"]
-    Mixed --> Alex
-    Mixed --> Simon
+    Alex["Alex — courses"] --> Courses[("Airtable courses")]
+    Simon["Simon — finance + fee guard"] --> Fees[("Airtable fees")]
+    Ethan["Ethan — PDF RAG"] --> RAG["PDF files + Gemini + Pinecone"]
+    Mixed["Alex + Simon — mixed request"] --> Courses
+    Mixed --> Fees
+    Simon --> Gmail["Gmail compose-only"]
 
-    Alex --> Courses[("Airtable Courses")]
-    Simon --> Fees[("Airtable Fees")]
-    Simon --> Gmail["Gmail compose-only tool"]
-    Ethan --> Vectors[("Pinecone namespace")]
-    Vectors --> Embeddings["Gemini embeddings"]
+    Alex --> Response["Guarded response"]
+    Simon --> Response
+    Ethan --> Response
+    Mixed --> Response
+    Response --> Persist
+    Persist["Atomic SQLAlchemy + Agno persistence"] --> Database{"Database backend"}
+    Database -->|Configured / production| Postgres[("PostgreSQL")]
+    Database -.->|Development/test fallback| SQLite[("SQLite files")]
+    Persist --> SSE["SSE chunks + final agent"]
 
-    API -->|SSE chunks + final agent| UI
-
-    classDef primary fill:#5b21b6,stroke:#a78bfa,color:#fff;
+    classDef primary fill:#5b21b6,stroke:#c4b5fd,color:#fff;
     classDef agent fill:#172554,stroke:#60a5fa,color:#fff;
     classDef data fill:#052e2b,stroke:#34d399,color:#fff;
-    class API,Router primary;
+    classDef external fill:#422006,stroke:#f59e0b,color:#fff;
+    class API,Router,Mixed,Response primary;
     class Alex,Simon,Ethan agent;
-    class Store,Cache,Courses,Fees,Vectors data;
+    class Redis,Postgres,SQLite data;
+    class Courses,Fees,RAG,Gmail external;
 ```
+
+SQLite is not a local server. When neither `DATABASE_URL` nor the split
+PostgreSQL settings are configured in development, the backend falls back to
+the file-backed databases `backend/tmp/conversations.db` and
+`backend/tmp/agent.db`. Production requires PostgreSQL and cannot use this
+fallback.
 
 ### Request lifecycle
 
@@ -129,6 +141,10 @@ When one message explicitly requests both course information and fees, the
 backend fetches the Alex and Simon Airtable sections concurrently and returns
 them as one atomic response. A plain fee lookup such as “What is the AI course
 fee?” remains Simon-only.
+
+Mixed intent is wording-independent for common forms such as “course and fee,”
+“fee plus course details,” “syllabus with pricing,” and “what will I learn and
+how much?” Common `course` misspellings are also recognized.
 
 ```mermaid
 flowchart TD

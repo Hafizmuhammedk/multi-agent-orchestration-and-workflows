@@ -71,6 +71,14 @@ class AgentRouterTests(unittest.TestCase):
             "Tell me about the AI and Data Science course and its fee",
             "Compare the Web Development curriculum and fee",
             "What courses are available and what are their fees?",
+            "Fee and course",
+            "Course and fee",
+            "I need the course details plus the price",
+            "Share the price with the course information",
+            "What will I learn in Web Development and how much does it cost?",
+            "Give me the syllabus and pricing for Web Development",
+            "Tell me about Web Development and its charges",
+            "Couse & fee for Web Development",
         ):
             with self.subTest(message=message):
                 self.assertTrue(is_mixed_course_fee_request(message))
@@ -78,8 +86,12 @@ class AgentRouterTests(unittest.TestCase):
     def test_plain_fee_and_pdf_fee_requests_are_not_mixed(self):
         for message in (
             "What is the AI course fee?",
+            "Give me the fee details for the Web Development course",
+            "What is the course price?",
             "Find the course fee in my uploaded PDF",
             "Do you offer EMI for the course?",
+            "What courses are available?",
+            "Tell me about the Web Development curriculum",
         ):
             with self.subTest(message=message):
                 self.assertFalse(is_mixed_course_fee_request(message))
