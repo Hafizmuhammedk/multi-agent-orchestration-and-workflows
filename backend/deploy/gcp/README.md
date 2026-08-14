@@ -213,10 +213,10 @@ docker compose --env-file ../../../.env exec backend python -c \
   "from app.services.redis_service import redis_service; assert redis_service.check_health(); print('Redis ready')"
 ```
 
-Then perform the credentialed application checks from `AGENTS.md`: create a
-conversation, verify Alex and Simon routing, upload and query a harmless PDF via
-Ethan, check the final SSE event, delete the conversation, and confirm its local,
-Redis, and Pinecone resources are gone.
+Then perform the credentialed application checks: create a conversation, verify
+Alex and Simon routing, upload and query a harmless PDF via Ethan, check the
+final SSE event, delete the conversation, and confirm its local, Redis, and
+Pinecone resources are gone.
 
 ## Cut over from a previous cache
 
