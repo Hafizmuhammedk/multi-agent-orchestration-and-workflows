@@ -115,7 +115,15 @@ const AIConversation = ({
           <motion.button
             animate={{ opacity: 1, scale: 1, y: 0 }}
             aria-label="Jump to latest"
-            className="absolute inset-x-0 bottom-3 mx-auto flex w-fit cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background/90 py-1.5 pr-3 pl-2.5 text-foreground text-xs shadow-sm backdrop-blur"
+            className="absolute inset-x-0 bottom-24 z-30 mx-auto flex w-fit cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-lg transition-all hover:scale-105 active:scale-95"
+            style={{
+              background: 'rgba(24, 24, 28, 0.6)',
+              backdropFilter: 'blur(16px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+              border: '1px solid var(--border-default)',
+              color: 'var(--text-primary)',
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
+            }}
             exit={
               shouldReduceMotion
                 ? { opacity: 0, transition: { duration: 0 } }
@@ -132,7 +140,7 @@ const AIConversation = ({
             transition={shouldReduceMotion ? { duration: 0 } : SPRING_DEFAULT}
             type="button"
           >
-            <ArrowDown aria-hidden="true" size={13} />
+            <ArrowDown aria-hidden="true" size={13} className="stroke-[2.5]" />
             Jump to latest
           </motion.button>
         )}

@@ -118,32 +118,34 @@ export function Sidebar({
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-5"
+      className="flex h-full min-h-0 flex-col gap-3.5 overflow-y-auto px-4 pt-5 pb-4"
       style={{ background: 'var(--bg-surface)' }}
     >
-      {/* 1. VERY TOP MODULE: Header, New Chat & Search */}
-      <div className="flex flex-col gap-2.5 shrink-0">
+      {/* 1. TOP MODULE: Header, Combined New Chat & Search */}
+      <div className="flex flex-col gap-2 shrink-0">
         {/* Sidebar header */}
-        <div className="flex items-center gap-3 px-1 py-1 shrink-0">
-          <div
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
-            style={{
-              background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
-              border: '1px solid var(--border-default)',
-              boxShadow: '0 0 18px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.05)',
-            }}
-          >
-            <AIBrainIcon size={20} style={{ color: 'var(--brand-icon)' }} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-sans text-lg font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
-              AI Assistant
-            </h1>
-            <p className="flex items-center gap-1 text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-              <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentSpecialist.name}</span>
-              <span style={{ opacity: 0.5 }}>·</span>
-              <span>{currentSpecialist.role}</span>
-            </p>
+        <div className="flex items-center justify-between gap-3 px-1 py-1 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                background: 'linear-gradient(145deg, #1a2740 0%, #0f1a2e 100%)',
+                border: '1px solid var(--border-default)',
+                boxShadow: '0 0 18px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.05)',
+              }}
+            >
+              <AIBrainIcon size={20} style={{ color: 'var(--brand-icon)' }} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-sans text-base font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+                AI Assistant
+              </h1>
+              <p className="flex items-center gap-1 text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{currentSpecialist.name}</span>
+                <span style={{ opacity: 0.5 }}>·</span>
+                <span className="truncate">{currentSpecialist.role}</span>
+              </p>
+            </div>
           </div>
           <button
             aria-label="Close navigation"
@@ -164,38 +166,44 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* New Chat button */}
-        <button
-        className="group flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-semibold text-white transition-all duration-200 active:scale-[0.98]"
-          style={{
-            background: 'linear-gradient(135deg, var(--accent-bright) 0%, var(--accent-main) 100%)',
-            boxShadow: '0 4px 20px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)',
-            color: 'var(--bg-base)',
-            fontWeight: 700,
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.boxShadow =
-              '0 4px 28px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)'
-            ;(e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)'
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.boxShadow =
-              '0 4px 20px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.12)'
-            ;(e.currentTarget as HTMLElement).style.transform = ''
-          }}
-          onClick={handleNewChat}
-          type="button"
-        >
-          <Plus aria-hidden="true" className="size-5" />
-          New Chat
-        </button>
+        {/* Combined Search & New Chat row */}
+        <div className="flex items-center gap-2 mt-1.5 shrink-0">
+          <div className="min-w-0 flex-1">
+            <SidebarSearch onChange={setSearchValue} value={searchValue} />
+          </div>
+          <div className="group relative flex items-center justify-center shrink-0">
+            <button
+              aria-label="New Chat"
+              className="relative flex size-10 shrink-0 items-center justify-center rounded-xl font-bold transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] cursor-pointer"
+              onClick={handleNewChat}
+              style={{
+                background: 'linear-gradient(135deg, var(--accent-bright) 0%, var(--accent-main) 100%)',
+                boxShadow: '0 4px 16px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.18)',
+                color: 'var(--bg-base)',
+              }}
+              type="button"
+            >
+              <Plus aria-hidden="true" className="size-5 transition-transform duration-200 group-hover:rotate-90" />
+            </button>
 
-        {/* Sidebar Search */}
-        <SidebarSearch onChange={setSearchValue} value={searchValue} />
+            {/* Hover floating title tooltip - aligned strictly inside sidebar */}
+            <div
+              className="pointer-events-none absolute bottom-full right-0 mb-2 hidden group-hover:flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-semibold shadow-xl z-50 transition-all duration-200"
+              style={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-default)',
+                color: 'var(--text-primary)',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
+              }}
+            >
+              <span>New Chat</span>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Chat History List at Top */}
-      <div className="min-h-[100px] flex-1 overflow-y-auto pr-1">
+      {/* Chat History List */}
+      <div className="min-h-[100px] flex-1 overflow-y-auto pr-0.5">
         <ChatHistory
           activeChatId={activeChatId}
           chats={visibleChats}
@@ -225,7 +233,7 @@ export function Sidebar({
       </div>
 
       {/* Bottom section: Token usage + User avatar */}
-      <div className="shrink-0 flex flex-col gap-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+      <div className="shrink-0 flex flex-col gap-2.5 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
         <TokenUsageBar />
         <UserAvatarPopover />
       </div>

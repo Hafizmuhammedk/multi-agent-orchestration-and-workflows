@@ -70,7 +70,7 @@ export function MessageList({
                   No messages yet. Ask a question to start the conversation!
                 </p>
               ) : (
-                messages.map((message) => (
+                messages.map((message, index) => (
                   <MessageBubble
                     attachments={message.attachments}
                     content={message.content}
@@ -94,6 +94,7 @@ export function MessageList({
                     specialistName={message.agent?.name ?? specialistName}
                     timestamp={message.timestamp}
                     responseTime={message.responseTime}
+                    showTimestamp={index === 0 || index === messages.length - 1}
                   />
                 ))
               )}

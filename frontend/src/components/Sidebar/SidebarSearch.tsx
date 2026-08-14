@@ -28,13 +28,13 @@ export function SidebarSearch({ value, onChange }: SidebarSearchProps) {
       <Search aria-hidden="true" className="size-4 shrink-0" style={{ color: 'var(--text-secondary)' }} />
       <span className="sr-only">Search chats</span>
       <input
-        className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none"
+        className="min-w-0 flex-1 border-0 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
         style={{
           color: 'var(--text-primary)',
         }}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search chats"
-        type="search"
+        type="text"
         value={value}
       />
       {value ? (

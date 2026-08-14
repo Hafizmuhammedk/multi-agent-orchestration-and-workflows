@@ -196,9 +196,10 @@ export function ChatHeader({
 
       {/* Dark / Light toggle */}
       <button
+        id="theme-toggle-btn"
         aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-        className="flex size-9 shrink-0 items-center justify-center rounded-xl transition-all duration-200"
-        onClick={toggleTheme}
+        className="flex size-9 shrink-0 items-center justify-center rounded-xl transition-all duration-200 cursor-pointer"
+        onClick={(e) => toggleTheme(e)}
         style={{
           background: 'transparent',
           border: '1px solid transparent',

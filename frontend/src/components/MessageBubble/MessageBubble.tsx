@@ -60,6 +60,7 @@ export interface MessageBubbleProps {
   specialistName?: string
   timestamp?: string
   responseTime?: number
+  showTimestamp?: boolean
   onFeedback?: (feedback: MessageFeedback | null) => void
   onRegenerate?: () => void
   onRevealComplete?: (messageId: string) => void
@@ -94,6 +95,7 @@ export const MessageBubble = memo(function MessageBubble({
   specialistName = 'AI Assistant',
   timestamp,
   responseTime,
+  showTimestamp = true,
   onFeedback,
   onRegenerate,
   onRevealComplete,
@@ -197,7 +199,7 @@ export const MessageBubble = memo(function MessageBubble({
           {attachmentList}
           {content ? <MarkdownContent content={content} /> : null}
         </div>
-        {displayTime ? (
+        {showTimestamp && displayTime ? (
           <time
             className="mr-1 mt-1 text-[11px] font-mono"
             style={{ color: 'var(--text-muted)', opacity: 0.7 }}
@@ -262,26 +264,27 @@ export const MessageBubble = memo(function MessageBubble({
             <AILoader label="Thinking" showElapsed variant="dots" />
           </div>
         )}
-
-        {!isStreaming && content ? (
-          <div className="mt-3 flex items-end justify-between gap-2">
-            <MessageActions
-              content={content}
-              onFeedback={onFeedback}
-              onRegenerate={onRegenerate}
-            />
-            {liveTime ? (
-              <time
-                className="shrink-0 text-[11px] font-mono pb-0.5"
-                style={{ color: 'var(--text-muted)', opacity: 0.65 }}
-                title={`Replied at ${liveTime}`}
-              >
-                {liveTime}
-              </time>
-            ) : null}
-          </div>
-        ) : null}
       </div>
+
+      {/* Outside Card Bottom Actions & Timestamp — ChatGPT Style */}
+      {!isStreaming && content ? (
+        <div className="mt-1.5 flex items-center justify-between gap-2 px-1 w-full max-w-[820px]">
+          <MessageActions
+            content={content}
+            onFeedback={onFeedback}
+            onRegenerate={onRegenerate}
+          />
+          {showTimestamp && liveTime ? (
+            <time
+              className="shrink-0 text-[11px] font-mono"
+              style={{ color: 'var(--text-muted)', opacity: 0.65 }}
+              title={`Replied at ${liveTime}`}
+            >
+              {liveTime}
+            </time>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 })
