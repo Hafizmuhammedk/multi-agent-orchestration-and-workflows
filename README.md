@@ -50,58 +50,63 @@ The frontend never chooses the agent. Routing and safety decisions remain backen
 
 ## System architecture
 
+Follow the solid arrows from authentication to the answer displayed in the
+browser. Dotted connections show the SQL, PDF, and cache storage boundaries.
+
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"background":"transparent","fontFamily":"ui-sans-serif, system-ui, sans-serif","fontSize":"15px","lineColor":"#64748b"},"flowchart":{"curve":"basis","nodeSpacing":30,"rankSpacing":42,"padding":12}}}%%
+%%{init: {"theme":"base","themeVariables":{"background":"transparent","fontFamily":"ui-sans-serif, system-ui, sans-serif","fontSize":"14px","lineColor":"#64748b"},"flowchart":{"curve":"basis","nodeSpacing":28,"rankSpacing":38,"padding":12}}}%%
 flowchart LR
-    Student(["Student"]) --> UI["Web client<br>React + Vite"]
-    UI -->|HTTPS + credentials| Proxy["Trusted proxy<br>Nginx"]
-    Proxy -->|Signed owner identity| API["Application API<br>FastAPI"]
-    API <-->|Exact cache<br>shared state| Redis[("Redis")]
-    API --> Router{"Deterministic<br>responsibility router"}
+    Student(["Student"]) --> Browser["Mentrex web app<br>React + Vite"]
+    Browser -->|Email/password<br>/auth/register or /auth/login| AuthAPI["Nginx → FastAPI authentication<br>user + revocable backend session"]
+    Browser -->|Google OAuth · PKCE| Supabase["Supabase Auth<br>verifies Google identity"]
+    Supabase -->|Access token · /auth/google| AuthAPI
+    AuthAPI -.->|Users + sessions| AppDB[("Configured SQL database<br>users · sessions · conversations<br>messages · Agno history<br><br>PostgreSQL — production<br>SQLite — development/tests")]
+    AuthAPI -->|Auth user + opaque HttpOnly cookie<br>GET /auth/me restores login| Workspace["Authenticated chat workspace<br>load or create owner-scoped conversation"]
 
-    Router -->|Course| Alex["Alex<br>Course Advisor"]
-    Alex --> AlexPath["Course path<br>Airtable + guarded Groq"]
+    Workspace -.->|GET / POST /conversations| AppDB
+    Workspace -.->|Optional POST /rag/upload| PDFStore[("Conversation PDF namespace<br>validated local PDF<br>Gemini embeddings + Pinecone")]
+    Workspace -->|Student sends message<br>POST /chat/stream + cookie + conversation ID| ChatAPI["Nginx → FastAPI SSE endpoint<br>authenticate · rate limit<br>validate owner + conversation"]
+    ChatAPI --> Cache{"Redis exact-cache<br>lookup"}
+    Cache <-->|Conversation-safe key| Redis[("Redis<br>cache + shared state")]
+    Cache -->|Cache hit| Response["Safe response stream"]
+    Cache -->|Cache miss| Router{"Deterministic<br>responsibility router"}
 
-    Router -->|Financial| Simon["Simon<br>Financial Manager"]
-    Simon --> SimonPath["Financial path<br>Airtable + fee guard<br>Groq · confirmed Gmail"]
+    Router -->|Course| Alex["Alex · Course Advisor<br>Airtable courses<br>guarded Groq when needed"]
+    Router -->|Financial| Simon["Simon · Financial Manager<br>Airtable fees + fee guard<br>Groq · Gmail after confirmation"]
+    Router -->|Document| Ethan["Ethan · PDF RAG Agent<br>Pinecone retrieval + Gemini<br>guarded Groq generation"]
+    PDFStore -.->|Current conversation only| Ethan
+    Router -->|Course + fee| Mixed["Alex + Simon · concurrent path<br>parallel Airtable lookups<br>combined answer · no model hop"]
 
-    Router -->|Document| Ethan["Ethan<br>PDF RAG Agent"]
-    Ethan --> EthanPath["Document path<br>PDF · Gemini · Pinecone<br>guarded Groq"]
+    Alex --> Response
+    Simon --> Response
+    Ethan --> Response
+    Mixed --> Response
+    Response -.->|Cache only safe answers| Redis
 
-    Router -->|Course + fee| Mixed["Alex + Simon<br>Concurrent direct path"]
-    Mixed --> MixedPath["Parallel verified lookups<br>Airtable courses + fees<br>no model hop"]
-
-    AlexPath --> Response["Guarded response<br>assembly"]
-    SimonPath --> Response
-    EthanPath --> Response
-    MixedPath --> Response
-
-    Response --> Persist["Atomic persistence<br>SQLAlchemy + Agno"]
-    Persist --> SSE["SSE response<br>chunks + final agent"]
-    Persist --> Database{"Database backend"}
-    Database -->|Configured / production| Postgres[("PostgreSQL")]
-    Database -.->|Development / tests| SQLite[("SQLite files")]
+    Response -->|SSE text chunks| LiveAnswer["Web app appends and displays<br>each response chunk live"]
+    Response --> Persist["After streaming: persist complete turn<br>then send final specialist + done event"]
+    Persist -.->|Messages + agent history| AppDB
+    Persist -->|Final SSE event| LiveAnswer
+    LiveAnswer --> Received(["Student receives<br>the complete answer"])
 
     classDef actor fill:#082f49,stroke:#38bdf8,color:#f0f9ff,stroke-width:2px;
     classDef client fill:#172554,stroke:#60a5fa,color:#eff6ff,stroke-width:1.5px;
     classDef edge fill:#111827,stroke:#94a3b8,color:#f8fafc,stroke-width:1.5px;
+    classDef endpoint fill:#1e3a5f,stroke:#38bdf8,color:#f0f9ff,stroke-width:1.5px;
     classDef primary fill:#4c1d95,stroke:#c084fc,color:#faf5ff,stroke-width:2px;
     classDef decision fill:#312e81,stroke:#818cf8,color:#eef2ff,stroke-width:2px;
     classDef agent fill:#172554,stroke:#60a5fa,color:#eff6ff,stroke-width:2px;
     classDef mixed fill:#581c87,stroke:#e879f9,color:#fdf4ff,stroke-width:2.5px;
     classDef data fill:#022c22,stroke:#34d399,color:#ecfdf5,stroke-width:1.5px;
-    classDef external fill:#431407,stroke:#fb923c,color:#fff7ed,stroke-width:1.5px;
-    classDef fallback fill:#27272a,stroke:#a1a1aa,color:#fafafa,stroke-width:1.5px,stroke-dasharray:6 4;
-    class Student actor;
-    class UI client;
-    class Proxy edge;
-    class API,Response,Persist,SSE primary;
-    class Router,Database decision;
+    class Student,Received actor;
+    class Browser,Workspace,LiveAnswer client;
+    class Supabase edge;
+    class AuthAPI,ChatAPI endpoint;
+    class Response,Persist primary;
+    class Cache,Router decision;
     class Alex,Simon,Ethan agent;
     class Mixed mixed;
-    class Redis,Postgres,SQLite data;
-    class SQLite fallback;
-    class AlexPath,SimonPath,EthanPath,MixedPath external;
+    class AppDB,Redis,PDFStore data;
     linkStyle default stroke:#64748b,stroke-width:1.6px;
 ```
 
