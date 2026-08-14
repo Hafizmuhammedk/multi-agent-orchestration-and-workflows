@@ -647,7 +647,6 @@ Populated application `.env`, Gmail OAuth files, database credentials, and Redis
 
 | Document | Use it for |
 | --- | --- |
-| [`AGENTS.md`](AGENTS.md) | Durable engineering behavior, invariants, and regression rules |
 | [`backend/README.md`](backend/README.md) | Backend configuration, Redis, auth, observability, and runtime details |
 | [`backend/deploy/gcp/README.md`](backend/deploy/gcp/README.md) | Compute Engine, Docker, Redis, and GitHub Actions deployment |
 | [`backend/deploy/gcp/HTTPS_AND_VERCEL_RUNBOOK.md`](backend/deploy/gcp/HTTPS_AND_VERCEL_RUNBOOK.md) | Nginx, TLS, CORS, trusted proxy, firewall, and Vercel integration |
